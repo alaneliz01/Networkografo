@@ -3,14 +3,41 @@ import requests
 import sys
 import click
 import socket
+import threading  
+import itertools  
 import time
 import shutil
-from rich.console import Console
-from rich.markdown import Markdown
-from rich.panel import Panel
+import os
 
-# Instanciamos la consola de rich para manejar la interfaz gráfica de la terminal
-console = Console()
+def limpiar_pantalla():
+    os.system('cls' if os.name == 'nt' else 'clear')
+
+# --- ANIMACIÓN DE CARGA ---
+class AnimacionCarga:
+    def __init__(self, mensaje):
+        self.mensaje = mensaje
+        self.animando = False
+        self.hilo = None
+
+    def animar(self):
+        spinner = itertools.cycle(['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'])
+        while self.animando:
+            sys.stdout.write(f'\r\033[36m[*] {self.mensaje} {next(spinner)}\033[0m')
+            sys.stdout.flush()
+            time.sleep(0.1)
+        # Limpia la línea al terminar
+        sys.stdout.write('\r' + ' ' * (len(self.mensaje) + 15) + '\r')
+        sys.stdout.flush()
+
+    def start(self):
+        self.animando = True
+        self.hilo = threading.Thread(target=self.animar, daemon=True)
+        self.hilo.start()
+
+    def stop(self):
+        self.animando = False
+        if self.hilo:
+            self.hilo.join()
 
 # --- VALIDACIONES INICIALES ---
 def verificar_dependencias():
@@ -20,73 +47,72 @@ def verificar_dependencias():
 
 # --- PASO 1: RESOLUCIÓN DNS ---
 def resolver_dns(dominio):
-    console.print(f"[*] Resolviendo el dominio {dominio}...", style="cyan")
+    click.secho(f"[*] Resolviendo el dominio {dominio}...", fg='cyan')
     try:
         ip = socket.gethostbyname(dominio)
-        console.print(f"[+] Dominio resuelto: {ip}\n", style="bold green")
+        click.secho(f"[+] Dominio resuelto: {ip}\n", fg='green', bold=True)
         return ip
     except socket.gaierror:
-        console.print(f"[-] Error: No se pudo resolver '{dominio}'.", style="bold red")
+        click.secho(f"[-] Error: No se pudo resolver '{dominio}'.", fg='red', bold=True)
         return None
 
 # --- PASO 2: EJECUCIÓN DE NMAP ---
 def ejecutar_nmap(target, modo_completo):
     if modo_completo:
-        mensaje = f"[bold cyan]Escaneando TODOS los puertos de {target}...[/bold cyan]"
+        mensaje = f"Escaneando TODOS los puertos de {target}..."
         comando = ['nmap', '-p-', '-sV', '-T4', target]
     else:
-        mensaje = f"[bold cyan]Escaneando puertos principales de {target}...[/bold cyan]"
+        mensaje = f"Escaneando puertos principales de {target}..."
         comando = ['nmap', '-F', '-sV', '--version-light', '-T4', target]
         
-    # Usamos el spinner nativo de rich (mucho más seguro que hilos manuales)
-    with console.status(mensaje, spinner="dots"):
-        try:
-            resultado = subprocess.run(comando, capture_output=True, text=True, check=True)
-            return resultado.stdout
-        except subprocess.CalledProcessError as e:
-            console.print(f"\n[-] Error en la ejecución de Nmap. Código: {e.returncode}", style="bold red")
-            sys.exit(1)
+    animacion = AnimacionCarga(mensaje)
+    animacion.start() 
+    
+    try:
+        resultado = subprocess.run(comando, capture_output=True, text=True, check=True)
+        return resultado.stdout
+    except subprocess.CalledProcessError as e:
+        click.secho(f"\n[-] Error en la ejecución de Nmap. Código: {e.returncode}", fg='red', bold=True)
+        sys.exit(1)
+    finally:
+        animacion.stop()
 
 # --- PASO 3: ANÁLISIS IA ---
 def analizar_con_ia(datos_escaneo):
-    mensaje = "[bold cyan]Dolphin-Mistral está analizando los resultados (esto puede tardar)...[/bold cyan]"
+    animacion = AnimacionCarga("Dolphin-Mistral está analizando los resultados (esto puede tardar)...")
+    animacion.start() 
     
-    # Refinamos el prompt para obligar a la IA a usar Markdown estructurado
     url_ollama = "http://localhost:11434/api/generate"
-    prompt = (
-        "Actúa como auditor de seguridad. Interpreta este escaneo Nmap de forma concisa. "
-        "Responde ESTRICTAMENTE en formato Markdown utilizando listas, negritas y saltos de línea. "
-        "Estructura obligatoria:\n"
-        "### 1. Puertos y Servicios\n"
-        "### 2. Vulnerabilidades Potenciales\n"
-        "### 3. Mitigación Recomendada\n\n"
-        f"Datos del escaneo:\n{datos_escaneo}"
-    )
+    prompt = f"Actúa como auditor de seguridad. Interpreta este escaneo Nmap de forma concisa. Estructura: 1. Puertos y Servicios, 2. Vulnerabilidades Potenciales, 3. Mitigación.\n\nDatos:\n{datos_escaneo}"
     payload = {"model": "dolphin-mistral", "prompt": prompt, "stream": False}
     
-    with console.status(mensaje, spinner="bouncingBar"):
-        try:
-            respuesta = requests.post(url_ollama, json=payload)
-            respuesta.raise_for_status()
-            return respuesta.json().get('response', '[-] Error: Formato de respuesta inesperado de Ollama.')
-        except requests.exceptions.ConnectionError:
-            console.print("\n[-] Error: No se pudo conectar a Ollama. ¿Está el servicio ejecutándose en el puerto 11434?", style="bold red")
-            sys.exit(1)
-        except Exception as e:
-            console.print(f"\n[-] Error inesperado de API: {e}", style="bold red")
-            sys.exit(1)
+    try:
+        
+        respuesta = requests.post(url_ollama, json=payload)
+        respuesta.raise_for_status()
+        return respuesta.json().get('response', '[-] Error: Formato de respuesta inesperado de Ollama.')
+    except requests.exceptions.ConnectionError:
+        click.secho("\n[-] Error: No se pudo conectar a Ollama. ¿Está el servicio ejecutándose en el puerto 11434?", fg='red', bold=True)
+        sys.exit(1)
+    except Exception as e:
+        click.secho(f"\n[-] Error inesperado de API: {e}", fg='red', bold=True)
+        sys.exit(1)
+    finally:
+        animacion.stop()
 
 # --- INTERFAZ ---
 @click.command()
 def main():
     verificar_dependencias()
     
-    console.print("\n" + "=" * 65, style="bold magenta")
-    console.print(" 🚀 IANMAP - HERRAMIENTA DE AUDITORÍA AVANZADA ", style="bold white on magenta", justify="center")
-    console.print("=" * 65 + "\n", style="bold magenta")
-    
     while True:
-        console.print("--- MENÚ PRINCIPAL ---", style="bold cyan")
+        limpiar_pantalla() 
+        
+        click.secho("\n" + "=" * 65, fg='magenta', bold=True)
+        click.secho(" 🚀 IANMAP - HERRAMIENTA DE AUDITORÍA AVANZADA ".center(65), fg='magenta', bold=True)
+        click.secho("=" * 65 + "\n", fg='magenta', bold=True)
+        
+        click.secho("--- MENÚ PRINCIPAL ---", fg='cyan', bold=True)
         click.echo("1. Escaneo Rápido (Demo)")
         click.echo("2. Escaneo Completo (Auditoría Real)")
         click.echo("3. Salir")
@@ -94,11 +120,14 @@ def main():
         opcion = click.prompt("\n[?] Selecciona una opción", type=int)
         
         if opcion in [1, 2]:
+            limpiar_pantalla() 
+            click.secho(f"--- CONFIGURANDO ESCANEO (Opción {opcion}) ---", fg='cyan', bold=True)
+            
             modo_completo = (opcion == 2)
             
             if modo_completo:
-                console.print("\n[!] ADVERTENCIA: Has seleccionado 'Escaneo Completo'.", style="bold yellow")
-                console.print("[!] Este proceso auditará los 65,535 puertos. Puede tardar varios minutos.", style="yellow")
+                click.secho("\n[!] ADVERTENCIA: Has seleccionado 'Escaneo Completo'.", fg='yellow', bold=True)
+                click.secho("[!] Este proceso auditará los 65,535 puertos. Puede tardar varios minutos.", fg='yellow')
             
             click.echo("\n1. Dominio (DNS)\n2. Dirección IP")
             tipo = click.prompt("[?] Tipo de objetivo", type=int)
@@ -107,42 +136,48 @@ def main():
             if tipo == 1:
                 target = resolver_dns(target)
                 if not target: 
+                    click.prompt("\n[!] Presiona Enter para volver al menú...", default="", show_default=False)
                     continue
                 
             salida_nmap = ejecutar_nmap(target, modo_completo)
-            console.print("[+] Escaneo terminado exitosamente.\n", style="bold green")
+            
+            limpiar_pantalla()  #
+            click.secho("[+] Escaneo terminado exitosamente.\n", fg='green', bold=True)
             
             # --- MENÚ DE RESULTADOS ---
-            console.print("--- FORMATO DE RESULTADOS ---", style="bold cyan")
+            click.secho("--- FORMATO DE RESULTADOS ---", fg='cyan', bold=True)
             click.echo("1. Mostrar resultados crudos (Nmap Raw)")
             click.echo("2. Resumir con IA (Requiere tiempo)")
             formato = click.prompt("[?] Selecciona cómo ver los resultados", type=int)
             
+            limpiar_pantalla()  
+            
             if formato == 1:
-                # Muestra el Nmap crudo dentro de un panel con bordes
-                panel_crudo = Panel(salida_nmap, title="[bold cyan]Resultados Crudos de Nmap[/bold cyan]", border_style="cyan")
-                console.print("\n")
-                console.print(panel_crudo)
-                console.print("\n")
-                
+                click.secho("--- RESULTADOS CRUDOS DE NMAP ---\n", fg='cyan', bold=True)
+                click.echo(salida_nmap)
+                click.echo("\n" + "-" * 65)
             elif formato == 2:
-                console.print("\n[!] El procesamiento no tiene límite de tiempo y dependerá de los recursos locales.", style="yellow")
+                click.secho("[!] Procesando análisis con IA. Esto dependerá de tus recursos locales.\n", fg='yellow')
                 analisis = analizar_con_ia(salida_nmap)
                 
-                # Renderiza el Markdown devuelto por la IA y lo mete en un panel
-                md_render = Markdown(analisis)
-                panel_ia = Panel(md_render, title="[bold magenta]Reporte de Auditoría IA[/bold magenta]", border_style="magenta", padding=(1, 2))
-                console.print("\n")
-                console.print(panel_ia)
-                console.print("\n")
+                limpiar_pantalla()  
+                click.secho("--- REPORTE DE AUDITORÍA IA ---\n", fg='magenta', bold=True)
+                click.echo(analisis)
+                click.echo("\n" + "-" * 65)
             else:
-                console.print("[-] Opción de formato no válida.", style="bold red")
+                click.secho("[-] Opción de formato no válida.", fg='red')
+            
+            # Pausa obligatoria para que el usuario pueda leer los resultados antes de limpiar la pantalla de nuevo
+            click.prompt("\n[!] Presiona Enter para volver al menú principal...", default="", show_default=False)
             
         elif opcion == 3:
-            console.print("[*] Saliendo...", style="cyan")
+            limpiar_pantalla()
+            click.secho("[*] Saliendo...", fg='cyan')
             sys.exit(0)
         else:
-            console.print("[-] Opción no válida.", style="bold red")
+            limpiar_pantalla()
+            click.secho("[-] Opción no válida.", fg='red')
+            time.sleep(1) # Pausa breve para leer el error
 
 if __name__ == "__main__":
     main()
