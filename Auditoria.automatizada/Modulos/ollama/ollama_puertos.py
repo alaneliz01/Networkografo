@@ -12,10 +12,9 @@ def analizar_resultados(resultado):
     prompt_ia = (
         """analiza los siguientes resultados de escaneo de puertos y proporciona un informe detallado:
         debes incluir:
-        1. Resumen de los puertos abiertos y servicios detectados.
-        2. Posibles vulnerabilidades asociadas a los servicios encontrados.
-        3. Recomendaciones de seguridad para mitigar riesgos.
-        4. Cualquier hallazgo relevante que pueda afectar la seguridad de la red.
+        1. se encontro una vulnerabilidad si o no, y si es asi cual es la vulnerabilidad y su nivel de riesgo.
+        2. recomendaciones de mitigacion y remediacion.
+        3.posubles pasos a para atacar la red o el sistema.
         \n\n"""
         f"--- RESULTADOS ---\n{resultado}\n-------------------\n"
     )

@@ -77,27 +77,17 @@ def main():
             print(f"\n[*] Iniciando módulo de Análisis de Puertos contra {objetivo}...")
             
             resultados = escaneo_puertos(objetivo)
-            print("[+] Escaneo de puertos completado:")
+            print(" Escaneo de puertos completado:")
             print("-----Resultados del escaneo de puertos-----\n")
             imprimir_secuencial(resultados.stdout)
 
-            print("[+] Analizando resultados con IA...")
+            print(" Analizando resultados con IA...")
             analisis_ia = analizar_resultados(resultados)
             print("")
             print("--- REPORTE DE IA ---\n")
             imprimir_secuencial(analisis_ia)
             break
-
         elif opcion == "2":
-            print(f"por ahora no hay nada")
-            break
-        elif opcion == "3":
-            print(f"por ahora no hay nada")
-            break
-        elif opcion == "4":
-            print(f"por ahora no hay nada")
-            break
-        elif opcion == "5":
             print("[*] Saliendo...")
             sys.exit(0)
             break
