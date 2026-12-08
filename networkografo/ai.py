@@ -22,11 +22,18 @@ DEFAULT_OLLAMA_MODEL = "llama3.2"
 DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
 CHOICES = ("off", "auto", "ollama", "claude")
 
-SYSTEM_PROMPT = (
-    "Eres un experto en ciberseguridad y auditoría de redes. Analizas resultados de una "
-    "auditoría o pentest autorizado de forma objetiva, precisa y profesional. "
-    "Responde en español y en Markdown."
-)
+SYSTEM_PROMPTS = {
+    "es": (
+        "Eres un experto en ciberseguridad y auditoría de redes. Analizas resultados de una "
+        "auditoría o pentest autorizado de forma objetiva, precisa y profesional. "
+        "Responde siempre en español y en Markdown."
+    ),
+    "en": (
+        "You are a cybersecurity and network audit expert. You analyze results from an authorized "
+        "audit or pentest objectively, precisely and professionally. "
+        "Always answer in English, in Markdown."
+    ),
+}
 
 ANALYSIS_PROMPT = """Abajo vienen los resultados de un escaneo (JSON de Nmap) y los hallazgos que ya
 detectaron las reglas de Networkografo. Esos hallazgos están verificados: no los repitas uno por uno.
@@ -39,6 +46,8 @@ Complementalos con:
 
 Si un dato no viene en los resultados, dilo en lugar de suponerlo. Si ves etiquetas como IP_1,
 MAC_1 o HOST_1, úsalas tal cual: son datos anonimizados.
+
+IDIOMA DE LA RESPUESTA / ANSWER LANGUAGE: {language}
 
 --- HALLAZGOS DE LAS REGLAS ---
 {findings}
@@ -107,22 +116,26 @@ def resolve_provider(choice: str) -> str | None:
 # --- Analysis -----------------------------------------------------------------
 
 
-def analyze(scan: dict, findings: list[Finding], provider: str, model: str | None = None) -> AIResult:
+def analyze(scan: dict, findings: list[Finding], provider: str, model: str | None = None,
+            lang: str = "es") -> AIResult:
+    lang = lang if lang in SYSTEM_PROMPTS else "es"
     if provider == "ollama":
-        return _analyze_ollama(scan, findings, model)
+        return _analyze_ollama(scan, findings, model, lang)
     if provider == "claude":
-        return _analyze_claude(scan, findings, model or DEFAULT_CLAUDE_MODEL)
+        return _analyze_claude(scan, findings, model or DEFAULT_CLAUDE_MODEL, lang)
     raise AIError(f"Unknown provider '{provider}'.")
 
 
-def build_prompt(scan: dict, findings: list[dict]) -> str:
+def build_prompt(scan: dict, findings: list[dict], lang: str = "es") -> str:
+    language = "English" if lang == "en" else "español"
     return ANALYSIS_PROMPT.format(
         findings=json.dumps(findings, indent=2, ensure_ascii=False),
         scan=json.dumps(scan, indent=2, ensure_ascii=False),
+        language=language,
     )
 
 
-def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None) -> AIResult:
+def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None, lang: str) -> AIResult:
     installed = ollama_models()
     if installed is None:
         raise AIError("Ollama is not running. Start it (ollama serve) or install it with the installer.")
@@ -131,12 +144,12 @@ def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None) -> A
         wanted = model or DEFAULT_OLLAMA_MODEL
         raise AIError(f"The Ollama model '{wanted}' is not installed. Run: ollama pull {wanted}")
 
-    prompt = build_prompt(scan, [finding.to_dict() for finding in findings])
+    prompt = build_prompt(scan, [finding.to_dict() for finding in findings], lang)
     payload = {
         "model": chosen,
         "stream": False,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": SYSTEM_PROMPTS[lang]},
             {"role": "user", "content": prompt},
         ],
     }
@@ -157,13 +170,13 @@ def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None) -> A
     return AIResult(provider="ollama", model=chosen, text=text, data_left_host=False)
 
 
-def _analyze_claude(scan: dict, findings: list[Finding], model: str) -> AIResult:
+def _analyze_claude(scan: dict, findings: list[Finding], model: str, lang: str) -> AIResult:
     import anthropic
 
     redactor = Redactor.for_scan(scan)
     safe_scan = redactor.redact(scan)
     safe_findings = redactor.redact([finding.to_dict() for finding in findings])
-    prompt = build_prompt(safe_scan, safe_findings)
+    prompt = build_prompt(safe_scan, safe_findings, lang)
 
     try:
         client = anthropic.Anthropic()
@@ -175,7 +188,7 @@ def _analyze_claude(scan: dict, findings: list[Finding], model: str) -> AIResult
             # the API retries the same request on a fallback model.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            system=SYSTEM_PROMPT,
+            system=SYSTEM_PROMPTS[lang],
             messages=[{"role": "user", "content": prompt}],
         )
     except anthropic.AuthenticationError as error:

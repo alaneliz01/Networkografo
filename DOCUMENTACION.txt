@@ -70,9 +70,10 @@ Cada paso opcional te pregunta antes. Para aceptar todo sin preguntas:
     Linux:    bash install.sh --yes
 
 Despues de instalar, cada vez que lo quieras usar:
-    Windows:  .venv\Scripts\activate
-    Linux:    source .venv/bin/activate
-    y luego:  nwg --help
+    Windows:  .\nwg     (desde la carpeta del proyecto; no hace falta
+                         activar nada y funciona aunque PowerShell
+                         bloquee scripts)
+    Linux:    source .venv/bin/activate   y luego   nwg
 
 Notas:
   - En Windows, Nmap necesita Npcap para descubrir equipos. Viene con el
@@ -88,48 +89,139 @@ Notas:
 ------------------------------------------------------------------------------
 
 Primero edita scope.toml con las redes que tienes permiso de escanear.
+Todos los comandos usan scope.toml por defecto: no hace falta escribir
+--scope a menos que quieras usar otro archivo.
 
-  nwg --help
-      Muestra la ayuda. Cada comando tiene la suya: nwg ports --help
+LA FORMA FACIL: correr "nwg" solo.
+  Despues del banner pregunta:
+    [1] CLI  -> un menu numerado en la terminal: eliges que hacer y te
+                pide los datos paso a paso. No tienes que saber comandos.
+    [2] GUI  -> una ventana guiada, en espanol o ingles (selector Idioma):
+                - Izquierda: "¿Que quieres hacer?" con las acciones.
+                - Centro: al elegir una, te explica que hace y pide SOLO
+                  lo que necesita (objetivo con ejemplo, y opciones como
+                  IA o "Rapido" solo cuando aplican). Boton ▶ EJECUTAR
+                  (o Enter; doble clic en una accion la corre directo).
+                  Abajo se ve la salida en vivo.
+                - Derecha: Tux, el pinguino, con su globo de dialogo. Te dice
+                  que hacer, que esta haciendo y el resultado en palabras
+                  simples, y en espanol con su toque ("¡Ay, carambolas!
+                  Este tiene firewall", "¡Tierra a la vista! 12 equipos
+                  en el radar"). Tiene varias frases por situacion para
+                  no repetirse. Y reacciona:
+                    camina   -> esperando
+                    catalejo -> escaneando
+                    trapea   -> analizando (IA, revisar equipo)
+                    maracas  -> termino bien
+                    mirada   -> encontro algo grave o hubo un error
+                  Debajo: Abrir mapa, Abrir reporte y Abrir resultados
+                  (se activan cuando hay algo que abrir).
+                - Arriba: el interruptor "🔒 Alcance: activado / 🔓
+                  desactivado", tus redes y el boton "Editar alcance"
+                  (con "📍 Usar mi red actual") para cambiarlas sin tocar
+                  scope.toml a mano.
+                - Recuerda los ultimos objetivos que usaste.
+                Las animaciones estan en assets/penguin/ y se crean con:
+                  python tools/prepare_penguin.py idle=caminar.webp
+                    scanning=catalejo.gif working=trapear.gif
+                    happy=maracas.gif alert=mirada.jpg
+                (acepta GIF, WebP, JPG o PNG; necesita pillow, que viene
+                con pip install -e ".[dev]")
+  Ademas, cada comando termina sugiriendo que correr despues (lineas ➜).
 
-  nwg --version
-      Muestra la version.
+LOS COMANDOS (por si los quieres escribir directo):
+
+  nwg --help / nwg <comando> --help   ayuda
+  nwg --version                       version
+  nwg --no-banner <comando>           sin banner (util para scripts)
+  nwg gui                             abre la ventana directamente
 
   nwg doctor
-      Revisa que tienes instalado: Python, reglas, Nmap, Ollama y Claude.
-      Te dice que opciones de analisis tienes disponibles.
+      Revisa Python, reglas, Nmap, Ollama, Claude, idioma y scope.toml.
+
+  nwg settings --lang es|en
+      Idioma en que responde la IA. Se guarda en
+      ~/.networkografo/settings.json. Sin opciones, muestra el actual.
 
   nwg context
-      Donde estoy: hostname, sistema operativo, IP local, gateway, DNS,
-      IP publica de salida y si hay NAT o CGNAT. No escanea nada.
-      Para la IP publica hace UNA consulta a api.ipify.org.
-      Con --no-public-ip no consulta nada externo.
+      Donde estoy: IP local, gateway, DNS, IP publica de salida, NAT y
+      CGNAT. Para la IP publica consulta api.ipify.org (--no-public-ip
+      para no consultar nada).
 
-  nwg discover 192.168.56.0/24 --scope scope.toml
-      Encuentra los equipos vivos de una red sin escanear puertos.
-      En la red local usa ARP; en otras redes, ping.
-      Muestra IP, MAC, fabricante y nombre.
+  nwg map [red]
+      EL MAPA COMPLETO. Sin red, mapea todas las redes de scope.toml.
+      Por cada red: encuentra los equipos, revisa sus 100 puertos mas
+      comunes, versiones y sistema operativo, y deduce que es cada uno
+      (firewall, router, switch, punto de acceso, controlador de dominio,
+      servidor, NAS, impresora, camara, telefono, estacion de trabajo).
+      Si la red no es la tuya, traza la ruta para dibujar los saltos.
+      Muestra un arbol en la terminal y guarda un mapa HTML interactivo
+      (pasa el mouse sobre cada equipo), un diagrama Mermaid y un JSON.
+        --quick   solo equipos, sin puertos ni roles (mucho mas rapido)
 
-  nwg ports 192.168.56.101 --scope scope.toml
-      Puertos abiertos y version de cada servicio (los 1000 mas comunes),
-      revisados con las reglas de seguridad. Opciones:
-        --all-ports        escanea los 65535 puertos (lento)
-        --ai OPCION        analisis con IA (ver seccion 4):
-                             off     sin IA (por defecto)
-                             auto    Ollama si esta corriendo; si no, solo reglas
-                             ollama  IA local y gratuita
-                             claude  IA de Anthropic: de pago, datos anonimizados
-        --model NOMBRE     modelo de la IA (por defecto se elige solo)
-        --yes, -y          no preguntar antes de enviar datos a Claude
+  nwg discover <red>
+      Equipos vivos de una red, con MAC y fabricante, sin escanear puertos.
 
-  nwg analyze nwg-output/ports-....json
-      Vuelve a analizar un escaneo guardado, SIN escanear otra vez. Sirve
-      para probar otra IA sobre el mismo resultado o para trabajar sin
-      estar conectado a la red. Acepta --ai, --model y --yes.
+  nwg ports <ip>
+      Puertos abiertos y versiones, revisados con las reglas. Opciones:
+        --all-ports        los 65535 puertos (lento)
+        --ai off|auto|ollama|claude   analisis con IA (ver seccion 4)
+        --lang es|en       idioma de la IA para esta vez
+        --model NOMBRE     modelo de la IA
+        --yes, -y          no preguntar antes de enviar a Claude
 
-  Opcion comun:
-        --output CARPETA (-o)   donde guardar resultados
-                                (por defecto nwg-output)
+  nwg trace <ip>   /   nwg trace --internet
+      Ruta salto por salto hasta un equipo (o hasta internet, 1.1.1.1).
+      Avisa de doble NAT, CGNAT, saltos que no responden y si la ruta se
+      corta (probable firewall). Usa el traceroute de Nmap y, si no se
+      puede, el tracert/traceroute del sistema.
+
+  nwg firewall <ip>
+      ¿Hay un firewall filtrando ese equipo? Da un veredicto (ninguno,
+      posible, probable, confirmado), la evidencia y donde esta:
+        - puertos que no responden mientras otros si (filtra por puerto)
+        - rechazos ICMP "administratively prohibited" y QUIEN los manda
+        - respuestas con TTL distinto (otro equipo contesta por el host)
+        - sondas ACK descartadas (firewall con estado)
+        - la ruta que se corta antes de llegar
+      Si el objetivo esta en internet y tu estas en una red privada,
+      avisa que el firewall de salida de TU red puede causar lo mismo.
+
+  nwg shodan [ip]
+      ¿Que ve internet de una IP publica? Consulta Shodan: puertos
+      abiertos, nombres, etiquetas (cloud, vpn, self-signed...) y CVEs
+      conocidos, y califica esos puertos con las reglas propias.
+      Sin IP, revisa tu IP publica y las IPs publicas de tus resultados.
+      Es pasivo: no se envia nada al objetivo, Shodan ya lo escaneo.
+      Gratis por defecto (InternetDB, sin clave). Con la variable
+      SHODAN_API_KEY usa la API completa (banners, organizacion, SO).
+      Ojo: Shodan relaciona CVEs por version de software; confirmalos
+      antes de ponerlos en un reporte.
+
+  nwg analyze <archivo ports-....json>
+      Vuelve a analizar un escaneo guardado sin escanear otra vez.
+
+  Opcion comun:  --output CARPETA (-o)   donde guardar (nwg-output)
+
+EL INTERRUPTOR DE ALCANCE
+  Activado (por defecto): solo se toca lo que esta en scope.toml.
+  Desactivado: se acepta cualquier IP o red; si no das objetivo, el
+  mapa usa la red a la que estas conectado. Se guarda entre sesiones.
+    nwg settings --scope-check off      apagarlo
+    nwg settings --scope-check on       encenderlo
+    nwg --no-scope <comando>            solo esta vez
+  En la GUI es el boton de arriba (pide confirmacion al apagarlo) y en
+  el menu de la CLI es la opcion S.
+  Mientras esta apagado sale un aviso amarillo y la bitacora anota
+  "scope_check: disabled" en cada accion. El interruptor quita el freno
+  de la herramienta, no la necesidad de tener permiso.
+
+SOBRE VLANs Y CONFIGURACION DE SWITCHES
+  Desde un solo equipo no se ven las VLANs directamente. Networkografo
+  muestra cada subred como un "segmento (probable VLAN)", porque casi
+  siempre cada VLAN tiene su propia subred. Para ver VLANs reales y
+  puertos de switch hace falta escuchar CDP/LLDP o leer por SNMP con
+  credenciales autorizadas: eso viene en v0.3.
 
 
 ------------------------------------------------------------------------------
@@ -210,6 +302,20 @@ Networkografo/                  Raiz del proyecto (repositorio de git).
 |   |-- __init__.py             Marca la carpeta como paquete y guarda la
 |   |                           version (__version__).
 |   |-- __main__.py             Permite correrlo con "python -m networkografo".
+|   |-- menu.py                 El menu interactivo de la CLI.
+|   |-- gui.py                  La ventana (tkinter). Cada boton corre el
+|   |                           mismo comando nwg y muestra su salida.
+|   |                           Incluye al pinguino y sus reacciones.
+|   |-- shodan.py               Consultas a Shodan (InternetDB o API).
+|   |-- settings.py             Preferencias guardadas (idioma de la IA).
+|   |-- trace.py                Rutas y saltos (Nmap o tracert/traceroute).
+|   |-- firewall.py             Deduce firewalls a partir de la evidencia.
+|   |-- roles.py                Que es cada equipo: firewall, switch,
+|   |                           servidor... por fabricante, SO y puertos.
+|   |-- topology.py             El mapa: arbol, Mermaid y HTML.
+|   |-- banner.py               El banner de inicio: el planeta con la lupa
+|   |                           gigante y el logo NWG. Se adapta al ancho de
+|   |                           la terminal. Se quita con --no-banner.
 |   |-- cli.py                  La puerta de entrada: comandos, opciones,
 |   |                           tablas, avisos y errores. No escanea ni
 |   |                           analiza por si mismo: llama a los demas.
@@ -227,7 +333,7 @@ Networkografo/                  Raiz del proyecto (repositorio de git).
 |   `-- output.py               Guarda JSON y reportes con fecha y hora en
 |                               el nombre, y escribe la bitacora.
 |
-|-- tests/                      PRUEBAS AUTOMATICAS (46) con pytest. No
+|-- tests/                      PRUEBAS AUTOMATICAS (82) con pytest. No
 |   |                           necesitan Nmap, Ollama, Claude ni internet.
 |   |-- test_scope.py           Alcance: dentro, fuera, excluidos.
 |   |-- test_nmap.py            Lectura del XML de Nmap.
@@ -242,6 +348,13 @@ Networkografo/                  Raiz del proyecto (repositorio de git).
 |       `-- nmap_ports.xml      Salida de Nmap de un laboratorio ficticio.
 |
 |-- install.ps1                 Instalador de un paso para Windows.
+|-- nwg.cmd                     Lanzador de Windows: .
+wg sin activar .venv.
+|-- assets/penguin/             Las 5 reacciones del pinguino (GIF) y su
+|                               velocidad (timing.json). No se suben a
+|                               GitHub: son imagenes de terceros.
+|-- tools/prepare_penguin.py    Convierte tus imagenes en esas reacciones.
+|-- docs/map-example.html       Mapa interactivo de ejemplo (datos ficticios).
 |-- install.sh                  Instalador de un paso para Linux y macOS.
 |-- scope.example.toml          Ejemplo del archivo de alcance.
 |-- scope.toml                  (Lo crea el instalador.) Tu alcance real.
@@ -249,6 +362,7 @@ Networkografo/                  Raiz del proyecto (repositorio de git).
 |-- pyproject.toml              La "ficha" del proyecto: nombre, version,
 |                               dependencias y el comando nwg.
 |-- README.md                   Presentacion en ingles para GitHub.
+|-- docs/banner.svg             Imagen del banner para el README.
 |-- DOCUMENTACION.txt           Este archivo.
 |-- LICENSE                     Licencia MIT.
 |-- .gitignore                  Lo que git NO sube: .venv, temporales,
@@ -267,8 +381,9 @@ Networkografo/                  Raiz del proyecto (repositorio de git).
 7. REGLAS DE SEGURIDAD DEL DISENO
 ------------------------------------------------------------------------------
 
-  - Alcance obligatorio: discover y ports no corren sin --scope. Lo que
-    este fuera se rechaza; las IPs excluidas se saltan con --exclude.
+  - Alcance: con el interruptor activado, lo que este fuera de
+    scope.toml se rechaza y las IPs excluidas se saltan con --exclude.
+    Con el interruptor apagado se acepta todo, con aviso y bitacora.
   - Se escanea la IP ya resuelta: un dominio se resuelve UNA vez y se
     escanea esa misma IP.
   - Bitacora: cada accion queda anotada con fecha y hora (UTC), incluido
@@ -309,7 +424,7 @@ Con el entorno activado:
     pip install -e ".[dev]"      (solo la primera vez: instala pytest)
     pytest
 
-Hoy hay 46 pruebas. Correlas antes de cada commit.
+Hoy hay 82 pruebas. Correlas antes de cada commit.
 
 
 ------------------------------------------------------------------------------
@@ -352,9 +467,8 @@ Un modulo nuevo (ejemplo: nwg trace):
   [x] Bases: paquete, alcance, bitacora, context, discover, ports
   [x] Analisis: reglas propias, Ollama, Claude anonimizado, analyze,
       doctor e instaladores de un paso
-  [ ] v0.1 (dic 2026): probar con Nmap en el laboratorio, mapa basico,
-      GIF y post en LinkedIn
-  [ ] v0.2 (ene-feb 2027): trace (rutas y saltos), firewall (deteccion
-      de filtrado) y map (topologia)
-  [ ] v0.3 (mar 2027): exportar hallazgos al generador de reportes (PT3)
+  [x] v0.2: trace, firewall, map completo con roles, menu interactivo,
+      GUI e IA en espanol o ingles
+  [ ] v0.3: VLANs y datos de switches (CDP/LLDP pasivo, SNMP autorizado),
+      exportar hallazgos al generador de reportes (PT3)
   [ ] v1.0 (despues del eJPT): roles de equipos, modo pasivo, PyPI

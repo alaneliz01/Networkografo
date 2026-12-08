@@ -45,6 +45,15 @@ step "Creating the virtual environment (.venv) and installing Networkografo"
 .venv/bin/python -m pip install --quiet -e .
 echo "Networkografo installed."
 
+# 2b. tkinter for the GUI (nwg gui)
+if ! .venv/bin/python -c "import tkinter" 2>/dev/null; then
+  if have apt-get && confirm "The GUI needs tkinter. Install python3-tk with apt (needs sudo)?"; then
+    sudo apt-get install -y python3-tk
+  else
+    warn "Without python3-tk the GUI will not open; the CLI works anyway."
+  fi
+fi
+
 # 3. Nmap
 step "Checking Nmap"
 if have nmap; then
@@ -86,4 +95,4 @@ step "Done"
 .venv/bin/nwg doctor
 printf '\n\033[32mTo use it, enter the environment and run nwg:\033[0m\n'
 echo "    source .venv/bin/activate"
-echo "    nwg --help"
+echo "    nwg            # asks CLI or GUI"

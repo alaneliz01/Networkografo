@@ -8,7 +8,7 @@ from rich.text import Text
 
 from networkografo import __version__
 
-# The planet (a globe with meridians and parallels). Each row is drawn from column 0.
+# The planet: a globe with meridians and parallels, drawn from column 0.
 PLANET = [
     "     .-'''''''''-.",
     "   .'   :     :   '.",
@@ -23,19 +23,21 @@ PLANET = [
     "     '-.........-'",
 ]
 
-# The lens is generated (see _lens_rows): a big circle centered on LENS_CENTER that
+# The lens is generated in _lens_rows(): a big circle centered on LENS_CENTER that
 # covers the right half of the planet and shows its grid magnified, with a target.
 LENS_CENTER = 27
 LENS_WIDTHS = [13, 19, 23, 25, 27, 27, 27, 25, 23, 19, 13]
 LENS_EDGES = [
-    (".-'", "'-."), (".-'", "'-."), (".'", "'."), ("/", "\\"), ("|", "|"), ("|", "|"),
-    ("|", "|"), ("\\", "/"), ("'.", ".'"), ("'-.", ".-'"), ("'-.", ".-'"),
+    ("", ""), (".-'", "'-."), (".'", "'."), ("/", "\\"), ("|", "|"), ("|", "|"),
+    ("|", "|"), ("\\", "/"), ("'.", ".'"), ("'-.", ".-'"), ("", ""),
 ]
 
-# The handle, going down and to the right from the lens: row -> (start column, text).
-HANDLE = {9: (37, "\\\\"), 10: (39, "\\\\"), 11: (41, "\\\\"), 12: (43, "\\\\"), 13: (45, "\\\\")}
+# The handle goes down and to the right from the lens: row -> (start column, text).
+HANDLE = {9: (37, "\\\\\\\\"), 10: (39, "\\\\\\\\"), 11: (41, "\\\\\\\\"), 12: (43, "\\\\\\\\"), 13: (45, "\\\\\\\\")}
 
 STARS = {0: [(2, "*"), (46, "+")], 2: [(49, ".")], 7: [(47, "*")], 12: [(6, "+")], 13: [(20, ".")]}
+
+WIDTH, HEIGHT = 52, 14
 
 LOGO = [
     "███╗   ██╗██╗    ██╗ ██████╗ ",
@@ -53,6 +55,8 @@ STYLE = {
     "equator": "bold bright_green",
     "lens_edge": "bold bright_cyan",
     "lens_grid": "cyan",
+    "lens_equator": "bold cyan",
+    "node": "bold bright_cyan",
     "target": "bold bright_red",
     "handle": "bold yellow",
     "star": "dim white",
@@ -68,96 +72,98 @@ def _planet_style(char: str) -> str:
 
 
 def _lens_rows() -> list[list[tuple[int, str, str]]]:
-    """Each lens row as (column, char, style), interior included so it covers the planet."""
+    """Each lens row as (column, char, style). The interior is included so it covers the planet."""
+    last = len(LENS_WIDTHS) - 1
     rows = []
     for row, (width, (left, right)) in enumerate(zip(LENS_WIDTHS, LENS_EDGES)):
         start = LENS_CENTER - width // 2
-        cells = []
-        if row in (0, len(LENS_WIDTHS) - 1):
-            middle = "'" * (width - 4) if row == 0 else "." * (width - 4)
-            text = (".-" + middle + "-.") if row == 0 else ("'-" + middle + "-'")
-            return_cells = [(start + i, ch, STYLE["lens_edge"]) for i, ch in enumerate(text)]
-            rows.append(return_cells)
+        if row in (0, last):
+            text = ".-" + "'" * (width - 4) + "-." if row == 0 else "'-" + "." * (width - 4) + "-'"
+            rows.append([(start + i, char, STYLE["lens_edge"]) for i, char in enumerate(text)])
             continue
-        for i, ch in enumerate(left):
-            cells.append((start + i, ch, STYLE["lens_edge"]))
+        cells = [(start + i, char, STYLE["lens_edge"]) for i, char in enumerate(left)]
         inner_start, inner_end = start + len(left), start + width - len(right)
         for col in range(inner_start, inner_end):
-            ch, style = " ", STYLE["lens_grid"]
+            char, style = " ", STYLE["lens_grid"]
             if row in (3, 7):
-                ch = "-"
+                char = "-"
             elif row == 5:
-                ch, style = "=", "bold cyan"
+                char, style = "=", STYLE["lens_equator"]
             if col in (LENS_CENTER - 6, LENS_CENTER + 6):
-                ch = "+" if ch in "-=" else "|"
-            cells.append((col, ch, style))
-        for i, ch in enumerate(right):
-            cells.append((inner_end + i, ch, STYLE["lens_edge"]))
+                char = "+" if char in "-=" else "|"
+            cells.append((col, char, style))
+        cells += [(inner_end + i, char, STYLE["lens_edge"]) for i, char in enumerate(right)]
         rows.append(cells)
-    # Magnified network: a target in the middle and a few hosts around it.
-    marks = {(5, LENS_CENTER - 1): ("(", STYLE["target"]), (5, LENS_CENTER): ("@", STYLE["target"]),
-             (5, LENS_CENTER + 1): (")", STYLE["target"]), (4, LENS_CENTER + 3): ("o", "bold bright_cyan"),
-             (6, LENS_CENTER - 3): ("o", "bold bright_cyan"), (2, LENS_CENTER - 9): ("o", "bold bright_cyan"),
-             (8, LENS_CENTER + 8): ("o", "bold bright_cyan")}
-    for row_index, cells in enumerate(rows):
-        rows[row_index] = [
-            (col, *marks.get((row_index, col), (ch, style))) for col, ch, style in cells
-        ]
-    return rows
+
+    # The magnified network: a target in the middle and a few hosts around it.
+    c = LENS_CENTER
+    marks = {
+        (5, c - 1): ("(", STYLE["target"]), (5, c): ("@", STYLE["target"]), (5, c + 1): (")", STYLE["target"]),
+        (4, c + 3): ("o", STYLE["node"]), (6, c - 3): ("o", STYLE["node"]),
+        (2, c - 8): ("o", STYLE["node"]), (8, c + 8): ("o", STYLE["node"]),
+    }
+    return [
+        [(col, *marks.get((row, col), (char, style))) for col, char, style in cells]
+        for row, cells in enumerate(rows)
+    ]
 
 
 def artwork() -> Text:
     """The planet under a giant magnifying glass, as colored text."""
-    width, height = 52, 14
-    chars = [[" "] * width for _ in range(height)]
-    styles = [[""] * width for _ in range(height)]
+    chars = [[" "] * WIDTH for _ in range(HEIGHT)]
+    styles = [[""] * WIDTH for _ in range(HEIGHT)]
+
+    def put(row: int, col: int, char: str, style: str) -> None:
+        chars[row][col], styles[row][col] = char, style
+
     for row, line in enumerate(PLANET):
         for col, char in enumerate(line):
             if char != " ":
-                chars[row][col], styles[row][col] = char, _planet_style(char)
+                put(row, col, char, _planet_style(char))
     for row, cells in enumerate(_lens_rows()):
         for col, char, style in cells:
-            chars[row][col], styles[row][col] = char, style
+            put(row, col, char, style)
     for row, (start, text) in HANDLE.items():
         for offset, char in enumerate(text):
-            chars[row][start + offset], styles[row][start + offset] = char, STYLE["handle"]
+            put(row, start + offset, char, STYLE["handle"])
     for row, stars in STARS.items():
         for col, char in stars:
             if chars[row][col] == " ":
-                chars[row][col], styles[row][col] = char, STYLE["star"]
+                put(row, col, char, STYLE["star"])
 
     art = Text()
-    for row in range(height):
+    for row in range(HEIGHT):
         line = Text()
         for char, style in zip(chars[row], styles[row]):
             line.append(char, style=style or None)
         line.rstrip()
         art.append_text(line)
-        if row < height - 1:
-            art.append("
-")
+        if row < HEIGHT - 1:
+            art.append("\n")
     return art
 
 
 def logo() -> Group:
     rows = [Text(line, style=f"bold {color}") for line, color in zip(LOGO, LOGO_COLORS)]
-    rows.append(Text(""))
-    rows.append(Text.assemble(("  N E T W O R K O G R A F O", "bold bright_white"), (f"  v{__version__}", "dim")))
-    rows.append(Text("  map the network you are standing on", style="italic green"))
-    rows.append(Text(""))
-    rows.append(Text.assemble(("  [", "dim"), ("!", "bold bright_red"), ("] ", "dim"),
-                              ("authorized targets only", "bright_red")))
+    rows += [
+        Text(""),
+        Text.assemble(("  N E T W O R K O G R A F O", "bold bright_white"), (f"  v{__version__}", "dim")),
+        Text("  map the network you are standing on", style="italic green"),
+        Text(""),
+        Text.assemble(("  [", "dim"), ("!", "bold bright_red"), ("] ", "dim"), ("authorized targets only", "bright_red")),
+    ]
     return Group(*rows)
 
 
 def print_banner(console: Console) -> None:
+    """Art and logo side by side on wide terminals, stacked on medium ones, logo only on narrow ones."""
     if console.width >= 88:
         grid = Table.grid(padding=(0, 2))
         grid.add_column(vertical="middle")
         grid.add_column(vertical="middle")
         grid.add_row(artwork(), logo())
         console.print(grid)
-    elif console.width >= 54:
+    elif console.width >= WIDTH + 2:
         console.print(artwork())
         console.print(logo())
     else:

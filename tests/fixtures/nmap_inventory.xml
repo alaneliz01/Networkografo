@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sV --version-light -T4 --top-ports 100 -O --traceroute -oX - 10.10.20.5" version="7.95">
+  <host>
+    <status state="up" reason="echo-reply" reason_ttl="61"/>
+    <address addr="10.10.20.5" addrtype="ipv4"/>
+    <ports>
+      <extraports state="filtered" count="97">
+        <extrareasons reason="no-responses" count="97"/>
+      </extraports>
+      <port protocol="tcp" portid="23">
+        <state state="filtered" reason="admin-prohibited" reason_ttl="254" reason_ip="10.0.0.1"/>
+        <service name="telnet"/>
+      </port>
+      <port protocol="tcp" portid="443">
+        <state state="open" reason="syn-ack" reason_ttl="61"/>
+        <service name="https" product="FortiGate SSL VPN"/>
+      </port>
+    </ports>
+    <os>
+      <osmatch name="Fortinet FortiGate 100D firewall" accuracy="96">
+        <osclass type="firewall" vendor="Fortinet" osfamily="FortiOS" accuracy="96"/>
+      </osmatch>
+    </os>
+    <trace port="443" proto="tcp">
+      <hop ttl="1" ipaddr="192.168.1.1" rtt="1.20"/>
+      <hop ttl="2" ipaddr="10.0.0.1" rtt="2.50" host="core.lab"/>
+      <hop ttl="3" ipaddr="10.10.20.5" rtt="3.10"/>
+    </trace>
+  </host>
+</nmaprun>

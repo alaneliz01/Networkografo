@@ -82,6 +82,6 @@ if (-not (Test-Path "scope.toml")) {
 # 6. Summary
 Write-Step "Done"
 & .venv\Scripts\nwg.exe doctor
-Write-Host "`nTo use it, enter the environment and run nwg:" -ForegroundColor Green
-Write-Host "    .venv\Scripts\activate"
-Write-Host "    nwg --help"
+Write-Host "`nReady. From this folder, run:" -ForegroundColor Green
+Write-Host "    .\nwg            # asks CLI or GUI"
+Write-Host "(.\nwg works without activating .venv, even if PowerShell blocks scripts.)"

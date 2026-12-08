@@ -103,3 +103,18 @@ def check_target(scope: Scope, target: str) -> tuple[str, list[str]]:
         shown = target if target == ip else f"{target} ({ip})"
         raise ScopeError(f"{shown} is outside the authorized scope '{scope.name}'.")
     return ip, []
+
+
+def open_target(target: str) -> str:
+    """Validate a target without a scope (scope check turned off): a network, or the resolved IP."""
+    if "/" in target:
+        try:
+            return str(ipaddress.ip_network(target, strict=False))
+        except ValueError as error:
+            raise ScopeError(f"Invalid network: {target!r}") from error
+    return resolve_target(target)
+
+
+def local_network(local_ip: str, prefix: int = 24) -> str:
+    """The network this machine is on, assuming the usual /24 when the mask is unknown."""
+    return str(ipaddress.ip_network(f"{local_ip}/{prefix}", strict=False))
