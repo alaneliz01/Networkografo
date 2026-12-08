@@ -1,0 +1,360 @@
+==============================================================================
+                     NETWORKOGRAFO (nwg) - DOCUMENTACION
+==============================================================================
+
+Version: 0.1.0.dev0 (en desarrollo)
+Antes se llamaba: IAnmap
+
+Indice
+  1. Que es y para que sirve
+  2. Instalacion (un solo paso)
+  3. Como se usa (comandos)
+  4. El analisis: reglas + IA en tres capas
+  5. Como funciona por dentro (el flujo)
+  6. Carpetas y archivos: que hay en cada uno y por que
+  7. Reglas de seguridad del diseno
+  8. Que se guarda y donde
+  9. Pruebas automaticas
+ 10. Como agregar una regla o un modulo nuevo
+ 11. Limites de la herramienta
+ 12. Hoja de ruta
+
+
+------------------------------------------------------------------------------
+1. QUE ES Y PARA QUE SIRVE
+------------------------------------------------------------------------------
+
+Networkografo es una herramienta de linea de comandos para auditorias y
+pentests AUTORIZADOS. Su objetivo es entender una red desde adentro, desde
+el punto donde estas conectado:
+
+  - Donde estoy: mi IP privada, el gateway, los DNS.
+  - Por donde salgo a internet: la IP publica de salida y si hay NAT.
+  - Que hay alrededor: que equipos estan vivos, su MAC y fabricante.
+  - Que servicios exponen: puertos abiertos y versiones.
+  - Que tan grave es: reglas de seguridad propias que califican cada
+    servicio, y una IA opcional que prioriza y sugiere siguientes pasos.
+  - (Proximamente) Que firewalls filtran el trafico y como es la topologia.
+
+El comando es "nwg". Tambien funciona "networkografo".
+
+
+------------------------------------------------------------------------------
+2. INSTALACION (UN SOLO PASO)
+------------------------------------------------------------------------------
+
+La idea: corres el instalador una vez y despues solo entras al entorno y
+usas nwg. Solo necesitas tener Python 3.11 o mas nuevo.
+
+Windows (PowerShell, dentro de la carpeta del proyecto):
+
+    powershell -ExecutionPolicy Bypass -File .\install.ps1
+
+Linux (Kali, Debian, Ubuntu) o macOS:
+
+    bash install.sh
+
+Que hace el instalador, en orden:
+  1. Revisa que tengas Python 3.11+.
+  2. Crea el entorno virtual .venv e instala Networkografo con todo lo que
+     necesita (typer, rich y el SDK de Anthropic para Claude).
+  3. Revisa Nmap. Si falta, te ofrece instalarlo (winget en Windows, apt o
+     brew en Linux/macOS).
+  4. Revisa Ollama. Si falta, te ofrece instalarlo y descargar el modelo
+     gratuito llama3.2 (unos 2 GB).
+  5. Crea scope.toml a partir del ejemplo, si no existe.
+  6. Corre "nwg doctor" para mostrarte que quedo listo.
+
+Cada paso opcional te pregunta antes. Para aceptar todo sin preguntas:
+    Windows:  .\install.ps1 -Yes
+    Linux:    bash install.sh --yes
+
+Despues de instalar, cada vez que lo quieras usar:
+    Windows:  .venv\Scripts\activate
+    Linux:    source .venv/bin/activate
+    y luego:  nwg --help
+
+Notas:
+  - En Windows, Nmap necesita Npcap para descubrir equipos. Viene con el
+    instalador de nmap.org; si instalaste por winget y discover no ve nada,
+    instala Npcap desde ahi.
+  - Para ver MAC y fabricante, Nmap debe correr como administrador.
+  - Si cambias la carpeta de lugar o de nombre, borra .venv y vuelve a
+    correr el instalador: el entorno virtual guarda la ruta donde se creo.
+
+
+------------------------------------------------------------------------------
+3. COMO SE USA (COMANDOS)
+------------------------------------------------------------------------------
+
+Primero edita scope.toml con las redes que tienes permiso de escanear.
+
+  nwg --help
+      Muestra la ayuda. Cada comando tiene la suya: nwg ports --help
+
+  nwg --version
+      Muestra la version.
+
+  nwg doctor
+      Revisa que tienes instalado: Python, reglas, Nmap, Ollama y Claude.
+      Te dice que opciones de analisis tienes disponibles.
+
+  nwg context
+      Donde estoy: hostname, sistema operativo, IP local, gateway, DNS,
+      IP publica de salida y si hay NAT o CGNAT. No escanea nada.
+      Para la IP publica hace UNA consulta a api.ipify.org.
+      Con --no-public-ip no consulta nada externo.
+
+  nwg discover 192.168.56.0/24 --scope scope.toml
+      Encuentra los equipos vivos de una red sin escanear puertos.
+      En la red local usa ARP; en otras redes, ping.
+      Muestra IP, MAC, fabricante y nombre.
+
+  nwg ports 192.168.56.101 --scope scope.toml
+      Puertos abiertos y version de cada servicio (los 1000 mas comunes),
+      revisados con las reglas de seguridad. Opciones:
+        --all-ports        escanea los 65535 puertos (lento)
+        --ai OPCION        analisis con IA (ver seccion 4):
+                             off     sin IA (por defecto)
+                             auto    Ollama si esta corriendo; si no, solo reglas
+                             ollama  IA local y gratuita
+                             claude  IA de Anthropic: de pago, datos anonimizados
+        --model NOMBRE     modelo de la IA (por defecto se elige solo)
+        --yes, -y          no preguntar antes de enviar datos a Claude
+
+  nwg analyze nwg-output/ports-....json
+      Vuelve a analizar un escaneo guardado, SIN escanear otra vez. Sirve
+      para probar otra IA sobre el mismo resultado o para trabajar sin
+      estar conectado a la red. Acepta --ai, --model y --yes.
+
+  Opcion comun:
+        --output CARPETA (-o)   donde guardar resultados
+                                (por defecto nwg-output)
+
+
+------------------------------------------------------------------------------
+4. EL ANALISIS: REGLAS + IA EN TRES CAPAS
+------------------------------------------------------------------------------
+
+Capa 1 - Reglas propias (rules.py). SIEMPRE se usan.
+  Una base de conocimiento con 22 reglas: backdoors conocidos (vsftpd
+  2.3.4, UnrealIRCd, Samba usermap), protocolos sin cifrar (Telnet, FTP,
+  LDAP), administracion remota expuesta (RDP, VNC, WinRM), bases de datos
+  alcanzables desde la red, SMB, SNMP, NFS, etc. Cada hallazgo trae
+  severidad (critical, high, medium, low, info), por que importa y como
+  se corrige. Son gratis, sin internet y siempre dan el mismo resultado:
+  por eso son la base del reporte.
+
+Capa 2 - Ollama (ai.py). Gratis y local.
+  Un modelo de IA que corre en tu maquina. Nada sale de tu equipo.
+  Usa llama3.2 si lo tienes; si no, el modelo que tengas instalado.
+  Se usa con --ai ollama, o con --ai auto cuando Ollama esta corriendo.
+
+Capa 3 - Claude (ai.py + redact.py). De pago, solo si lo pides.
+  El modelo claude-opus-5-5 de Anthropic: el analisis mas completo.
+  - Solo con --ai claude. "auto" nunca lo elige.
+  - Antes de enviar te pregunta (salvo con --yes).
+  - Antes de enviar, redact.py cambia IPs, MACs y nombres de host por
+    etiquetas (IP_1, MAC_1, HOST_1). Al regresar la respuesta, las
+    etiquetas se cambian por los valores reales. Claude ve servicios y
+    versiones, pero no sabe de quien son.
+  - Si Claude se niega (el contenido de pentest a veces activa sus
+    filtros), la API reintenta con otro modelo. Si tambien se niega, te
+    quedas con el analisis de las reglas.
+  - Credenciales: "ant auth login" (cuenta de Claude Console) o la
+    variable ANTHROPIC_API_KEY.
+
+La IA no repite lo que dicen las reglas: recibe los hallazgos como
+verdad y agrega prioridades, cadenas de ataque entre servicios y
+siguientes pasos con comandos. Si la IA falla o no esta, el comando
+termina bien con las reglas.
+
+
+------------------------------------------------------------------------------
+5. COMO FUNCIONA POR DENTRO (EL FLUJO)
+------------------------------------------------------------------------------
+
+Ejemplo: nwg ports 192.168.56.101 --scope scope.toml --ai claude
+
+  1. cli.py recibe el comando y las opciones.
+  2. scope.py lee scope.toml y revisa el objetivo:
+       - Si es un nombre de dominio, lo resuelve a IP.
+       - Si esta fuera del alcance, se detiene con error.
+       - Si dentro de la red hay IPs excluidas, las devuelve para saltarlas.
+  3. output.py anota en la bitacora que se va a escanear.
+  4. nmap.py ejecuta Nmap con salida XML ("-oX -") y la convierte en
+     objetos de Python. Se usa XML porque es estable entre versiones.
+  5. cli.py muestra la tabla de puertos y output.py guarda el JSON.
+  6. rules.py revisa cada puerto abierto contra las reglas y devuelve
+     los hallazgos ordenados por severidad.
+  7. ai.py decide el proveedor. Para Claude: pregunta, anonimiza con
+     redact.py, envia, revisa si se nego y restaura los valores reales.
+  8. Se guarda un reporte en Markdown con los hallazgos de las reglas y
+     el analisis de la IA, y la bitacora anota que proveedor recibio
+     datos y cuantos valores se anonimizaron.
+
+"nwg context" es mas simple: context.py junta la informacion del sistema
+y no necesita alcance porque no toca otros equipos.
+
+
+------------------------------------------------------------------------------
+6. CARPETAS Y ARCHIVOS: QUE HAY EN CADA UNO Y POR QUE
+------------------------------------------------------------------------------
+
+Networkografo/                  Raiz del proyecto (repositorio de git).
+|
+|-- networkografo/              EL CODIGO. Un paquete de Python: cada
+|   |                           archivo hace UNA cosa, para que sea facil
+|   |                           de entender, probar y crecer.
+|   |
+|   |-- __init__.py             Marca la carpeta como paquete y guarda la
+|   |                           version (__version__).
+|   |-- __main__.py             Permite correrlo con "python -m networkografo".
+|   |-- cli.py                  La puerta de entrada: comandos, opciones,
+|   |                           tablas, avisos y errores. No escanea ni
+|   |                           analiza por si mismo: llama a los demas.
+|   |-- scope.py                El alcance autorizado. La parte de
+|   |                           seguridad mas importante.
+|   |-- context.py              "Donde estoy": IP local, gateway, DNS (un
+|   |                           metodo para Windows, Linux y macOS), IP
+|   |                           publica, NAT y CGNAT.
+|   |-- nmap.py                 Ejecuta Nmap y convierte su XML en objetos.
+|   |-- rules.py                Capa 1: las reglas de seguridad propias.
+|   |-- ai.py                   Capas 2 y 3: Ollama y Claude, y como se
+|   |                           elige entre ellos.
+|   |-- redact.py               Anonimiza IPs, MACs y nombres antes de
+|   |                           enviar a Claude y los restaura despues.
+|   `-- output.py               Guarda JSON y reportes con fecha y hora en
+|                               el nombre, y escribe la bitacora.
+|
+|-- tests/                      PRUEBAS AUTOMATICAS (46) con pytest. No
+|   |                           necesitan Nmap, Ollama, Claude ni internet.
+|   |-- test_scope.py           Alcance: dentro, fuera, excluidos.
+|   |-- test_nmap.py            Lectura del XML de Nmap.
+|   |-- test_context.py         Rutas, DNS y deteccion de NAT.
+|   |-- test_rules.py           Que cada regla califique bien.
+|   |-- test_redact.py          Que no quede ningun dato real y que se
+|   |                           restauren bien.
+|   |-- test_ai.py              Eleccion de proveedor y errores claros.
+|   |-- test_cli.py             Los comandos de punta a punta, incluido
+|   |                           que Claude no reciba nada si dices "no".
+|   `-- fixtures/
+|       `-- nmap_ports.xml      Salida de Nmap de un laboratorio ficticio.
+|
+|-- install.ps1                 Instalador de un paso para Windows.
+|-- install.sh                  Instalador de un paso para Linux y macOS.
+|-- scope.example.toml          Ejemplo del archivo de alcance.
+|-- scope.toml                  (Lo crea el instalador.) Tu alcance real.
+|                               NO se sube a GitHub.
+|-- pyproject.toml              La "ficha" del proyecto: nombre, version,
+|                               dependencias y el comando nwg.
+|-- README.md                   Presentacion en ingles para GitHub.
+|-- DOCUMENTACION.txt           Este archivo.
+|-- LICENSE                     Licencia MIT.
+|-- .gitignore                  Lo que git NO sube: .venv, temporales,
+|                               resultados de escaneos y scope.toml.
+|
+|-- .venv/                      (Generada) Entorno virtual. No se sube.
+|-- nwg-output/                 (Generada) Resultados, reportes y
+|                               bitacora. No se sube: puede tener datos
+|                               de una auditoria.
+|-- networkografo.egg-info/     (Generada) Datos de instalacion de pip.
+|-- .vscode/                    Ajustes de VS Code.
+`-- .git/                       Historial de git. No se toca a mano.
+
+
+------------------------------------------------------------------------------
+7. REGLAS DE SEGURIDAD DEL DISENO
+------------------------------------------------------------------------------
+
+  - Alcance obligatorio: discover y ports no corren sin --scope. Lo que
+    este fuera se rechaza; las IPs excluidas se saltan con --exclude.
+  - Se escanea la IP ya resuelta: un dominio se resuelve UNA vez y se
+    escanea esa misma IP.
+  - Bitacora: cada accion queda anotada con fecha y hora (UTC), incluido
+    que IA recibio datos.
+  - Gratis y local por defecto: reglas y Ollama corren en tu maquina.
+  - Claude solo si lo pides, con aviso y con datos anonimizados.
+  - Una sola consulta externa opcional en context (la IP publica).
+  - Escaneo moderado por defecto (-T4, top 1000 puertos).
+
+  Regla de oro: usala solo en redes tuyas o con autorizacion POR ESCRITO.
+  Antes de mandar datos de un cliente a Claude, pide su permiso aunque
+  vayan anonimizados.
+
+
+------------------------------------------------------------------------------
+8. QUE SE GUARDA Y DONDE
+------------------------------------------------------------------------------
+
+Todo va a la carpeta nwg-output/ (o la que indiques con --output):
+
+  context-AAAAMMDDTHHMMSSZ.json    resultado de nwg context
+  discover-...json                 equipos encontrados
+  ports-...json                    puertos y servicios (se puede volver a
+                                   analizar con nwg analyze)
+  findings-...json                 hallazgos de las reglas
+  report-...md                     reporte: hallazgos + analisis de la IA
+  audit-log.jsonl                  bitacora: una linea JSON por accion
+
+La fecha va en UTC (la Z del final) para evitar confusiones de zona horaria.
+
+
+------------------------------------------------------------------------------
+9. PRUEBAS AUTOMATICAS
+------------------------------------------------------------------------------
+
+Con el entorno activado:
+
+    pip install -e ".[dev]"      (solo la primera vez: instala pytest)
+    pytest
+
+Hoy hay 46 pruebas. Correlas antes de cada commit.
+
+
+------------------------------------------------------------------------------
+10. COMO AGREGAR UNA REGLA O UN MODULO NUEVO
+------------------------------------------------------------------------------
+
+Una regla nueva (lo mas comun):
+  1. En networkografo/rules.py agrega un Rule(...) a la lista RULES con:
+       id, severidad, titulo, por que importa, como se corrige y CON QUE
+       coincide: ports=(...), services=(...) o product=r"regex de version".
+  2. Agrega su prueba en tests/test_rules.py.
+
+Un modulo nuevo (ejemplo: nwg trace):
+  1. Crea networkografo/trace.py con la logica (sin print ni tablas).
+  2. Si usa Nmap, agrega su perfil en nmap.py.
+  3. En cli.py agrega una funcion con @app.command() que revise el
+     alcance (_check_scope), anote en la bitacora (log_action), llame a tu
+     modulo, muestre una tabla y guarde el resultado.
+  4. Escribe tests/test_trace.py y actualiza README.md y este archivo.
+
+
+------------------------------------------------------------------------------
+11. LIMITES DE LA HERRAMIENTA
+------------------------------------------------------------------------------
+
+  - Solo ve lo que se alcanza desde donde corre.
+  - Un firewall se INFIERE ("probable"), no se confirma.
+  - Los switches de capa 2 no se ven sin SNMP o LLDP.
+  - La IP publica es la de salida de la red (NAT), no la de cada equipo.
+  - Las reglas solo conocen lo que tienen escrito: un servicio sin regla
+    sale como "info" para que lo revises a mano.
+  - La IA puede equivocarse: revisa siempre lo que dice antes de ponerlo
+    en un reporte. Por eso los hallazgos de las reglas van primero.
+
+
+------------------------------------------------------------------------------
+12. HOJA DE RUTA
+------------------------------------------------------------------------------
+
+  [x] Bases: paquete, alcance, bitacora, context, discover, ports
+  [x] Analisis: reglas propias, Ollama, Claude anonimizado, analyze,
+      doctor e instaladores de un paso
+  [ ] v0.1 (dic 2026): probar con Nmap en el laboratorio, mapa basico,
+      GIF y post en LinkedIn
+  [ ] v0.2 (ene-feb 2027): trace (rutas y saltos), firewall (deteccion
+      de filtrado) y map (topologia)
+  [ ] v0.3 (mar 2027): exportar hallazgos al generador de reportes (PT3)
+  [ ] v1.0 (despues del eJPT): roles de equipos, modo pasivo, PyPI

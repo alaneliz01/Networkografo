@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sV -T4 --open -oX - 192.168.56.0/24" version="7.95">
+  <host>
+    <status state="up" reason="arp-response"/>
+    <address addr="192.168.56.101" addrtype="ipv4"/>
+    <address addr="08:00:27:AA:BB:CC" addrtype="mac" vendor="Oracle VirtualBox virtual NIC"/>
+    <hostnames>
+      <hostname name="metasploitable.lab" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="21">
+        <state state="open" reason="syn-ack"/>
+        <service name="ftp" product="vsftpd" version="2.3.4"/>
+      </port>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack"/>
+        <service name="ssh" product="OpenSSH" version="4.7p1 Debian 8ubuntu1"/>
+      </port>
+    </ports>
+  </host>
+  <host>
+    <status state="up" reason="arp-response"/>
+    <address addr="192.168.56.102" addrtype="ipv4"/>
+  </host>
+</nmaprun>

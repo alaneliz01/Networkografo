@@ -1,0 +1,16 @@
+# Networkografo only touches the networks listed here.
+# Get written authorization before scanning anything that is not yours.
+# Copy this file to scope.toml and edit it.
+
+name = "home-lab"
+
+# Networks or single hosts (/32) you are allowed to scan.
+allowed = [
+    "192.168.56.0/24",
+    "10.10.10.0/24",
+]
+
+# Hosts or networks inside "allowed" that must never be touched.
+excluded = [
+    "192.168.56.1/32",
+]

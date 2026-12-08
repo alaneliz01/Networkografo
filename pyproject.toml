@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "networkografo"
+version = "0.1.0.dev0"
+description = "Map the network you are standing on: context, hosts, services and (soon) firewalls and topology, for authorized audits and pentests."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13",
+    "anthropic>=2.18",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+nwg = "networkografo.cli:app"
+networkografo = "networkografo.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["networkografo*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
