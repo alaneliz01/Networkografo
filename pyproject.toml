@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,7 +7,8 @@ name = "networkografo"
 version = "0.1.0.dev0"
 description = "Map the network you are standing on: context, hosts, services and (soon) firewalls and topology, for authorized audits and pentests."
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
     "typer>=0.12",
@@ -19,8 +20,8 @@ dependencies = [
 dev = ["pytest>=8", "pillow>=10"]  # pillow: only for tools/prepare_penguin.py
 
 [project.scripts]
-nwg = "networkografo.cli:app"
-networkografo = "networkografo.cli:app"
+nwg = "networkografo.ui.cli:app"
+networkografo = "networkografo.ui.cli:app"
 
 [tool.setuptools.packages.find]
 include = ["networkografo*"]

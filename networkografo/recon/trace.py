@@ -13,7 +13,7 @@ import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
 
-from networkografo.nmap import NmapError, traceroute
+from networkografo.core.nmap import NmapError, traceroute
 
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")

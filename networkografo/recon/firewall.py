@@ -11,7 +11,7 @@ from __future__ import annotations
 import ipaddress
 from dataclasses import asdict, dataclass, field
 
-from networkografo.trace import TraceResult
+from networkografo.recon.trace import TraceResult
 
 # Common services plus ports that are almost never open, so a host without a
 # firewall should answer most of them with a reset (closed).

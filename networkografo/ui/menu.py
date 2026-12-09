@@ -8,8 +8,10 @@ import typer
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
-from networkografo import cli, settings
-from networkografo.scope import ScopeError, load_scope
+from networkografo.ui import cli
+
+from networkografo.core import settings
+from networkografo.core.scope import ScopeError, load_scope
 
 OPTIONS = [
     ("1", "🌍", "Where am I?", "IP, gateway, DNS, public IP and NAT", "nwg context"),
@@ -21,6 +23,9 @@ OPTIONS = [
     ("7", "🛰️", "Shodan exposure", "what the internet sees of your public IPs", "nwg shodan"),
     ("8", "🔁", "Re-analyze a scan", "rules and AI on a saved scan", "nwg analyze <file>"),
     ("9", "🩺", "Check my setup", "Nmap, Ollama, Claude, Shodan, scope", "nwg doctor"),
+    ("V", "🐞", "Find vulnerabilities", "known CVEs and exploits + changes since last time", "nwg vulns <ip>"),
+    ("I", "👁️", "How visible am I?", "VPN, proxy, firewall, exposure score", "nwg visibility"),
+    ("C", "🧹", "Clean history", "delete saved results (keeps the audit log)", "nwg clean"),
     ("L", "🌐", "AI language", "español / English", "nwg settings --lang"),
     ("S", "🔒", "Scope check on/off", "off = any target (logged)", "nwg settings --scope-check"),
     ("0", "🚪", "Exit", "", ""),
@@ -30,7 +35,7 @@ OPTIONS = [
 def run_menu() -> None:
     while True:
         _show()
-        choice = Prompt.ask("[bold bright_green]nwg[/] [dim]>[/]", choices=[o[0] for o in OPTIONS] + ["l", "s"], show_choices=False)
+        choice = Prompt.ask("[bold bright_green]nwg[/] [dim]>[/]", choices=[o[0] for o in OPTIONS] + ["l", "s", "v", "i", "c"], show_choices=False)
         if choice == "0":
             cli.console.print("[dim]Bye. Stay authorized.[/]")
             return
@@ -101,6 +106,15 @@ def _run(choice: str) -> None:
                             output=cli.DEFAULT_OUTPUT)
     elif choice == "9":
         cli.doctor()
+    elif choice.upper() == "V":
+        target = Prompt.ask("IP or hostname")
+        ai = Prompt.ask("AI analysis", choices=["off", "auto", "ollama", "claude"], default="auto")
+        cli.vulns_command(target=target, scope=cli.DEFAULT_SCOPE, min_cvss=4.0, ai=cli.AIChoice(ai), model=None,
+                          lang=None, yes=False, output=cli.DEFAULT_OUTPUT)
+    elif choice.upper() == "I":
+        cli.visibility_command(offline=False, output=cli.DEFAULT_OUTPUT)
+    elif choice.upper() == "C":
+        cli.clean(older_than=None, include_log=False, yes=False, output=cli.DEFAULT_OUTPUT)
     elif choice.upper() == "S":
         if settings.scope_enforced():
             cli.console.print("[yellow]With the scope check off, any target is accepted and every run is logged. "

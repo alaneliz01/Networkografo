@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from networkografo.nmap import parse_nmap_xml
-from networkografo.rules import analyze_scan, findings_markdown
+from networkografo.core.nmap import parse_nmap_xml
+from networkografo.analysis.rules import analyze_scan, findings_markdown
 
 FIXTURE = Path(__file__).parent / "fixtures" / "nmap_ports.xml"
 

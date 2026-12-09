@@ -1,3 +1,3 @@
-from networkografo.cli import app
+from networkografo.ui.cli import app
 
 app()

@@ -1,6 +1,6 @@
 import pytest
 
-from networkografo import settings
+from networkografo.core import settings
 
 
 @pytest.fixture(autouse=True)

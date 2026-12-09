@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from networkografo.nmap import NmapError, parse_nmap_xml
+from networkografo.core.nmap import NmapError, parse_nmap_xml
 
 FIXTURE = Path(__file__).parent / "fixtures" / "nmap_ports.xml"
 

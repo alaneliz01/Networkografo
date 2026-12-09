@@ -46,6 +46,9 @@ Answering them means juggling `ipconfig`, `route`, `nslookup`, Nmap and a notebo
 | 🛤️ | `nwg trace` | Route and hops to a host or the internet; spots double NAT, CGNAT and where traffic stops | ✅ |
 | 🧱 | `nwg firewall` | Is a firewall filtering a host? Verdict, evidence (dropped ports, ICMP rejects, TTLs, ACK probes) and where it is | ✅ |
 | 🛰️ | `nwg shodan` | What the internet sees of your public IPs: open ports, hostnames, tags and known CVEs (free Shodan InternetDB, or the full API with `SHODAN_API_KEY`), graded by the built-in rules | ✅ |
+| 🐞 | `nwg vulns` | Known CVEs and public exploits for each service version (Nmap's vulners script), and **what changed since the last scan** of the same host | ✅ |
+| 👁️ | `nwg visibility` | How visible am I? A 0-100 score from VPN, proxy, local firewall, listening services, NAT, IPv6, device name, DNS and what Shodan sees of your public IP | ✅ |
+| 🧹 | `nwg clean` | Delete saved results (optionally only older ones); the audit log is kept | ✅ |
 | 🛡️ | Built-in rules | 22 rules: backdoors, clear-text protocols, exposed databases and admin services, with severity and fix | ✅ |
 | 🤖 | `--ai` / `--lang` | Prioritization, attack chains and next steps from Ollama (free, local) or Claude (paid, anonymized), in Spanish or English | ✅ |
 | 🔁 | `nwg analyze` | Re-analyze a saved scan without scanning again | ✅ |
@@ -243,32 +246,18 @@ Nmap runs with XML output (`-oX -`), which is stable across versions and easy to
 
 ```text
 networkografo/
-├── cli.py       # nwg commands, tables and errors
-├── scope.py     # authorized scope (the safety core)
-├── context.py   # local IP, gateway, DNS, public IP, NAT
-├── nmap.py      # runs Nmap and parses its XML (ports, reasons, OS, hops)
-├── trace.py     # routes and hops (Nmap or tracert/traceroute)
-├── firewall.py  # firewall inference from probe evidence
-├── roles.py     # what each device is: firewall, switch, server...
-├── topology.py  # network map: tree, Mermaid and HTML
-├── menu.py      # interactive CLI menu
-├── shodan.py    # internet exposure lookups (InternetDB / Shodan API)
-├── gui.py       # graphical window (tkinter) with a reacting mascot
-├── banner.py    # start-up banner
-├── settings.py  # saved preferences (AI language)
-├── rules.py     # built-in security rules (layer 1)
-├── ai.py        # Ollama and Claude providers (layers 2 and 3)
-├── redact.py    # anonymizes data before it goes to Claude
-└── output.py    # JSON results, reports and audit log
-tests/           # pytest suite, no Nmap, Ollama or network needed
-install.ps1      # one-step installer for Windows
-install.sh       # one-step installer for Linux / macOS
-nwg.cmd          # Windows launcher: .
-wg without activating .venv
-tools/prepare_penguin.py  # turns any images into the GUI mascot reactions
+├── core/       # scope, Nmap runner/parser, results and audit log, settings
+├── recon/      # context, trace, firewall, shodan, vulns, visibility
+├── analysis/   # built-in rules, device roles, AI (Ollama/Claude), anonymizer
+├── reports/    # topology: terminal tree, Mermaid, HTML
+└── ui/         # CLI, interactive menu, GUI with Tux, banner
+tests/          # pytest suite with saved Nmap outputs, no network needed
+assets/tux/     # Tux's animations for the GUI (not in the repo)
+docs/           # architecture (Spanish), banner, example map
+tools/          # prepare_tux.py: turns images into Tux's reactions
 ```
 
-A full guide in Spanish, file by file, is in [DOCUMENTACION.txt](DOCUMENTACION.txt).
+Each layer only uses the ones below it. The full architecture, file by file and library by library, is in [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) (Spanish); the user guide is in [DOCUMENTACION.txt](DOCUMENTACION.txt).
 
 ## 🧪 Development
 

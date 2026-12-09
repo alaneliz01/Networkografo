@@ -14,8 +14,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from networkografo.redact import Redactor
-from networkografo.rules import Finding
+from networkografo.analysis.redact import Redactor
+from networkografo.analysis.rules import Finding
 
 OLLAMA_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "llama3.2"

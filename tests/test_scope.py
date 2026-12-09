@@ -1,6 +1,6 @@
 import pytest
 
-from networkografo.scope import ScopeError, check_target, load_scope
+from networkografo.core.scope import ScopeError, check_target, load_scope
 
 
 @pytest.fixture

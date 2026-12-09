@@ -1,7 +1,7 @@
-from networkografo.context import NetworkContext
-from networkografo.roles import identify
-from networkografo.topology import NetworkView, build_topology, render_html, render_mermaid
-from networkografo.trace import TraceHop, build_result
+from networkografo.recon.context import NetworkContext
+from networkografo.analysis.roles import identify
+from networkografo.reports.topology import NetworkView, build_topology, render_html, render_mermaid
+from networkografo.recon.trace import TraceHop, build_result
 
 
 def host(address, vendor="", os="", os_type="", ports=(), names=()):

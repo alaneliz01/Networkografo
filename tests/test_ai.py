@@ -1,7 +1,7 @@
 import pytest
 
-from networkografo import ai
-from networkografo.ai import AIError, pick_ollama_model, resolve_provider
+from networkografo.analysis import ai
+from networkografo.analysis.ai import AIError, pick_ollama_model, resolve_provider
 
 
 def test_auto_uses_ollama_when_running(monkeypatch):

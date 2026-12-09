@@ -22,9 +22,11 @@ import webbrowser
 from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 
-from networkografo import __version__, settings
-from networkografo.context import primary_local_ip
-from networkografo.scope import ScopeError, load_scope, local_network
+from networkografo import __version__
+
+from networkografo.core import settings
+from networkografo.recon.context import primary_local_ip
+from networkografo.core.scope import ScopeError, load_scope, local_network
 
 BG, PANEL, CARD, FG, DIM, ACCENT, CYAN, RED, YELLOW = (
     "#050a07", "#0b1410", "#0f1d16", "#b9f6ca", "#5f9c7a", "#00ff9c", "#00e5ff", "#ff5252", "#ffd54a")
@@ -33,7 +35,8 @@ TEXT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
 SCOPE_FILE = Path("scope.toml")
 OUTPUT_DIR = Path("nwg-output")
 MASCOT_NAMES = ("mascot.gif", "mascota.gif")
-PENGUIN_DIRS = (Path(__file__).resolve().parent.parent / "assets" / "penguin", Path.cwd() / "assets" / "penguin")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PENGUIN_DIRS = (PROJECT_ROOT / "assets" / "tux", Path.cwd() / "assets" / "tux")
 REACTIONS = ("idle", "scanning", "working", "happy", "alert")
 ALERT_MARKERS = ("CRITICAL", "HIGH ", "Firewall confirmed", "Firewall likely", "Error:", "CVE-")
 
@@ -43,12 +46,16 @@ ACTIONS = [
     ("map", "🗺️", "optional", ("quick",)),
     ("discover", "📡", "network", ()),
     ("ports", "🔌", "host", ("ai", "all_ports")),
+    ("vulns", "🐞", "host", ("ai",)),
     ("firewall", "🧱", "host", ()),
     ("trace", "🧭", "optional", ()),
     ("shodan", "🛰️", "optional", ()),
+    ("visibility", "👁", "none", ()),
     ("analyze", "🔁", "none", ("ai",)),
     ("doctor", "🩺", "none", ()),
 ]
+# Run from buttons, not from the action list.
+HIDDEN_ACTIONS = [("clean", "🧹", "none", ())]
 
 TEXTS = {
     "es": {
@@ -86,6 +93,18 @@ TEXTS = {
         "analyze.title": "Re-analizar el último escaneo",
         "analyze.desc": "Vuelve a pasar reglas e IA sobre tu último escaneo de puertos, sin escanear.",
         "doctor.title": "Revisar mi equipo", "doctor.desc": "Revisa si tienes Nmap, Ollama, Claude, Shodan y alcance.",
+        "vulns.title": "Buscar vulnerabilidades",
+        "vulns.desc": "Cruza la versión de cada servicio con CVEs y exploits públicos conocidos (vulners) y te dice "
+                      "qué cambió desde el último escaneo de ese equipo.", "vulns.example": "192.168.1.20",
+        "visibility.title": "¿Qué tan visible soy?",
+        "visibility.desc": "Mide qué tan expuesto e identificable eres: VPN, proxy, firewall, servicios abiertos, "
+                           "NAT, IPv6, nombre del equipo y qué ve internet de tu IP pública.",
+        "clean.title": "Limpiar historial",
+        "vis.title": "👁 Tu visibilidad", "vis.none": "sin medir", "vis.measure": "Medir",
+        "vis.ninja": "Ninja", "vis.discreet": "Discreto", "vis.visible": "Visible", "vis.exposed": "Muy expuesto",
+        "clean_button": "🧹 Limpiar historial",
+        "clean.ask": "Se borrarán los escaneos, mapas y reportes guardados en nwg-output. La bitácora se "
+                     "conserva. ¿Continuar?",
         "scope.title": "Alcance autorizado",
         "scope.help": "Una red o IP por línea (ej. 192.168.1.0/24 o 10.0.0.5). Solo redes tuyas o con permiso "
                       "por escrito.",
@@ -135,6 +154,17 @@ TEXTS = {
         "analyze.title": "Re-analyze the last scan",
         "analyze.desc": "Runs the rules and AI again on your last port scan, without scanning.",
         "doctor.title": "Check my setup", "doctor.desc": "Checks Nmap, Ollama, Claude, Shodan and your scope.",
+        "vulns.title": "Find vulnerabilities",
+        "vulns.desc": "Matches each service version with known CVEs and public exploits (vulners) and tells you what "
+                      "changed since that device's last scan.", "vulns.example": "192.168.1.20",
+        "visibility.title": "How visible am I?",
+        "visibility.desc": "Measures how exposed and identifiable you are: VPN, proxy, firewall, open services, NAT, "
+                           "IPv6, device name and what the internet sees of your public IP.",
+        "clean.title": "Clean history",
+        "vis.title": "👁 Your visibility", "vis.none": "not measured", "vis.measure": "Measure",
+        "vis.ninja": "Ninja", "vis.discreet": "Discreet", "vis.visible": "Visible", "vis.exposed": "Very exposed",
+        "clean_button": "🧹 Clean history",
+        "clean.ask": "Saved scans, maps and reports in nwg-output will be deleted. The audit log is kept. Continue?",
         "scope.title": "Authorized scope",
         "scope.help": "One network or IP per line (e.g. 192.168.1.0/24 or 10.0.0.5). Only networks you own or "
                       "have written permission to test.",
@@ -185,6 +215,18 @@ SAY = {
                 "¡Mapa listo! {hosts} equipos mapeados. Dale a 🌐 Abrir mapa."],
         "done": ["¡Listo! Todo quedó guardado en nwg-output.", "¡Misión cumplida! Resultados en nwg-output."],
         "stopped": ["Detenido. Tux se toma un descanso 🐧.", "Frenamos. Cuando quieras seguimos."],
+        "vis_ninja": ["¡Modo ninja! Ni yo te encuentro 🥷 ({score}/100).",
+                      "{score}/100: invisible como pingüino en la nieve."],
+        "vis_discreet": ["{score}/100: andas discreto, pero se te ve la colita. Mira los consejos.",
+                         "Nada mal, {score}/100. Unos ajustes y quedas en modo ninja."],
+        "vis_visible": ["{score}/100: se te ve desde lejos. Revisa la tabla de consejos.",
+                        "Hmm, {score}/100. Estás bastante a la vista, compa."],
+        "vis_exposed": ["¡Ay, carambolas! {score}/100: estás más expuesto que pingüino en playa. Revisa los consejos.",
+                        "{score}/100... te ven hasta desde la Antártida. Mejoremos eso."],
+        "vulns_found": ["¡Cuidado! {count} vulnerabilidades conocidas y {exploits} con exploit público. "
+                        "Parchea esas primero.", "¡Órale! {count} vulnerabilidades ({exploits} con exploit). Toca parchar."],
+        "vulns_none": ["Ninguna vulnerabilidad conocida para esas versiones. ¡Bien parchado!"],
+        "cleaned": ["¡Rechinando de limpio! Borré {files} archivo(s).", "Historial limpio: {files} archivo(s) fuera."],
         "scope_off": ["Alcance desactivado: puedes usar cualquier IP. Recuerda, solo con permiso 😉."],
         "scope_on": ["Alcance activado: solo toco las redes de tu lista."],
     },
@@ -213,6 +255,13 @@ SAY = {
                 "Map ready! {hosts} devices mapped. Press 🌐 Open map."],
         "done": ["Done! Everything was saved in nwg-output.", "Mission accomplished! Results in nwg-output."],
         "stopped": ["Stopped. Tux is taking a break 🐧."],
+        "vis_ninja": ["Ninja mode! Even I can't find you 🥷 ({score}/100)."],
+        "vis_discreet": ["{score}/100: discreet, but your tail shows. Check the tips."],
+        "vis_visible": ["{score}/100: you can be seen from afar. Check the tips table."],
+        "vis_exposed": ["Well, golly! {score}/100: more exposed than a penguin on a beach. Check the tips."],
+        "vulns_found": ["Careful! {count} known vulnerabilities, {exploits} with a public exploit. Patch those first."],
+        "vulns_none": ["No known vulnerabilities for those versions. Nicely patched!"],
+        "cleaned": ["Squeaky clean! Deleted {files} file(s)."],
         "scope_off": ["Scope check off: any IP works now. Only with permission 😉."],
         "scope_on": ["Scope check on: I only touch the networks on your list."],
     },
@@ -262,6 +311,12 @@ def build_command(action: str, target: str, ai: str, lang: str, all_ports: bool,
         if not latest_scan:
             return "There is no saved scan yet: run 'Scan a host' first."
         return base + ["analyze", str(latest_scan), "--ai", ai, "--lang", lang]
+    if action == "vulns":
+        return base + ["vulns", target, "--ai", ai, "--lang", lang] if target else "Write an IP first."
+    if action == "visibility":
+        return base + ["visibility"]
+    if action == "clean":
+        return base + ["clean", "--yes"]
     if action == "doctor":
         return base + ["doctor"]
     return f"Unknown action {action}."
@@ -269,7 +324,7 @@ def build_command(action: str, target: str, ai: str, lang: str, all_ports: bool,
 
 def reaction_for(action: str) -> str:
     """What the penguin does while an action runs."""
-    return "working" if action in ("analyze", "doctor") else "scanning"
+    return "working" if action in ("analyze", "doctor", "clean") else "scanning"
 
 
 def is_alert(line: str) -> bool:
@@ -282,6 +337,20 @@ def summarize(lines: list[str], code: int, lang: str, rng: random.Random | None 
     error = next((line[len("Error:"):].strip() for line in lines if line.startswith("Error:")), None)
     if code != 0 or error:
         return "alert", say(lang, "error", rng, message=error or f"exit code {code}")
+    visibility = re.search(r"Visibility score: (\d+)/100 \((\w+)\)", output)
+    if visibility:
+        score, level = int(visibility.group(1)), visibility.group(2)
+        return ("happy" if level in ("ninja", "discreet") else "alert"), say(lang, f"vis_{level}", rng, score=score)
+    cleaned = re.search(r"Deleted (\d+) files", output)
+    if cleaned:
+        return "happy", say(lang, "cleaned", rng, files=int(cleaned.group(1)))
+    known = re.search(r"Known vulnerabilities \((\d+)\)", output)
+    if known:
+        exploits = re.search(r"(\d+) have a public exploit", output)
+        return "alert", say(lang, "vulns_found", rng, count=int(known.group(1)),
+                            exploits=int(exploits.group(1)) if exploits else 0)
+    if "No known vulnerabilities with CVSS" in output:
+        return "happy", say(lang, "vulns_none", rng)
     critical = len(re.findall(r"│\s*CRITICAL\s*│", output))
     high = len(re.findall(r"│\s*HIGH\s*│", output))
     if critical or high:
@@ -311,7 +380,7 @@ def summarize(lines: list[str], code: int, lang: str, rng: random.Random | None 
 
 
 def mascot_path() -> Path | None:
-    for folder in (Path(__file__).resolve().parent.parent / "assets", Path.cwd() / "assets"):
+    for folder in (PROJECT_ROOT / "assets", Path.cwd() / "assets"):
         for name in MASCOT_NAMES:
             if (folder / name).is_file():
                 return folder / name
@@ -321,6 +390,17 @@ def mascot_path() -> Path | None:
 def _latest(folder: Path, pattern: str, since: float = 0) -> Path | None:
     files = [p for p in folder.glob(pattern) if p.stat().st_mtime >= since] if folder.is_dir() else []
     return max(files, key=lambda p: p.stat().st_mtime) if files else None
+
+
+def _last_visibility() -> tuple[int | None, str | None]:
+    latest = _latest(OUTPUT_DIR, "visibility-*.json")
+    if not latest:
+        return None, None
+    try:
+        data = json.loads(latest.read_text(encoding="utf-8"))
+        return int(data["score"]), str(data["level"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, None
 
 
 def write_scope(allowed: list[str], excluded: list[str], path: Path = SCOPE_FILE) -> None:
@@ -354,7 +434,7 @@ def parse_networks(raw: str) -> tuple[list[str], str | None]:
 
 
 class Penguin:
-    """The mascot: one animation per reaction, loaded from assets/penguin/<reaction>.gif."""
+    """Tux: one animation per reaction, loaded from assets/tux/<reaction>.gif."""
 
     def __init__(self, root: tk.Tk, parent: tk.Widget) -> None:
         self.root = root
@@ -601,12 +681,24 @@ class App:
         else:
             self._fallback_art(holder)
 
+        card = tk.Frame(column, bg=PANEL, highlightbackground="#123d28", highlightthickness=1)
+        card.pack(fill="x", pady=(10, 0))
+        tk.Label(card, text=self.t("vis.title"), font=(MONO, 10, "bold"), fg=DIM, bg=PANEL).pack(anchor="w", padx=10,
+                                                                                                 pady=(8, 0))
+        row = tk.Frame(card, bg=PANEL)
+        row.pack(fill="x", padx=10, pady=(0, 8))
+        self.vis_value = tk.Label(row, font=(MONO, 18, "bold"), fg=DIM, bg=PANEL)
+        self.vis_value.pack(side="left")
+        self._button(row, self.t("vis.measure"), lambda: self.run("visibility"), fg=CYAN).pack(side="right")
+        self._show_visibility(*_last_visibility())
+
         results = tk.Frame(column, bg=BG)
         results.pack(fill="x", side="bottom", pady=(10, 0))
         self.open_map = self._button(results, self.t("open_map"), lambda: self._open("map-*.html"), fg=CYAN)
         self.open_report = self._button(results, self.t("open_report"), lambda: self._open("report-*.md"), fg=CYAN)
         self.open_folder = self._button(results, self.t("open_folder"), self._open_folder, fg=CYAN)
-        for button in (self.open_map, self.open_report, self.open_folder):
+        self.clean_button = self._button(results, self.t("clean_button"), self.clean_history, fg=YELLOW)
+        for button in (self.open_map, self.open_report, self.open_folder, self.clean_button):
             button.pack(fill="x", pady=2)
         self._refresh_result_buttons()
 
@@ -670,11 +762,11 @@ class App:
         if speak:
             self.say(self.tux("pick", title=self.t(f"{key}.title"), desc=self.t(f"{key}.desc")))
 
-    def run(self) -> None:
+    def run(self, action: str | None = None) -> None:
         if self.process:
             return
-        key = self.action
-        _, _, needs, _ = next(a for a in ACTIONS if a[0] == key)
+        key = action or self.action
+        _, _, needs, _ = next(a for a in ACTIONS + HIDDEN_ACTIONS if a[0] == key)
         target = self.target.get().strip() if needs != "none" else ""
         if needs in ("host", "network") and not target:
             self.say(self.tux("need_target", example=self.t(f"{key}.example")), "alert", 4)
@@ -786,6 +878,18 @@ class App:
         self.build()
         self.say(self.tux(message), "alert" if message == "scope_off" else "happy", 5)
 
+    def clean_history(self) -> None:
+        if self.process or not messagebox.askyesno(self.t("clean.title"), self.t("clean.ask")):
+            return
+        self.run("clean")
+
+    def _show_visibility(self, score: int | None, level: str | None) -> None:
+        if score is None or level is None:
+            self.vis_value.configure(text=self.t("vis.none"), fg=DIM, font=(MONO, 11))
+            return
+        color = {"ninja": ACCENT, "discreet": ACCENT, "visible": YELLOW, "exposed": RED}.get(level, FG)
+        self.vis_value.configure(text=f"{score}/100 · {self.t('vis.' + level)}", fg=color, font=(MONO, 14, "bold"))
+
     def scope_networks(self) -> list[str]:
         try:
             return [str(n) for n in load_scope(SCOPE_FILE).allowed]
@@ -853,6 +957,9 @@ class App:
             self.say(self.tux("stopped"), "idle")
             return
         mood, message = summarize(self.output_lines, code, self.lang)
+        measured = re.search(r"Visibility score: (\d+)/100 \((\w+)\)", "".join(self.output_lines))
+        if measured:
+            self._show_visibility(int(measured.group(1)), measured.group(2))
         self._write("\n✔ done\n" if code == 0 else f"\n✖ exit code {code}\n", "good" if code == 0 else "bad")
         self.say(message, mood, 8)
 

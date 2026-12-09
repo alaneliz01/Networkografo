@@ -24,6 +24,7 @@ class Port:
     reason: str = ""            # why Nmap decided the state: syn-ack, conn-refused, no-response, admin-prohibited...
     reason_ttl: int | None = None
     reason_ip: str = ""         # set when the reply came from another IP (e.g. a firewall)
+    scripts: dict = field(default_factory=dict)  # NSE script id -> {"output": text, "data": parsed tables}
 
 
 @dataclass
@@ -89,6 +90,19 @@ def inventory_scan(target: str | list[str], exclude: list[str] | None = None) ->
         return run_nmap([*base, "-O", "--osscan-limit"], target)
     except NmapError:
         return run_nmap(base, target)
+
+
+def vuln_scan(target: str | list[str], min_cvss: float = 4.0, exclude: list[str] | None = None) -> ScanResult:
+    """Versions + Nmap's vulners script: known CVEs and exploits for each service version.
+
+    vulners asks vulners.com about the detected software versions (CPEs); it sends
+    no IP addresses. Without internet it returns nothing.
+    """
+    args = ["-sV", "-T4", "--open", "--script", "vulners", "--script-args", f"mincvss={min_cvss}",
+            *_exclude_args(exclude)]
+    if isinstance(target, str) and "/" not in target:
+        args.append("-Pn")  # one known host: scan it even if a firewall blocks ping
+    return run_nmap(args, target)
 
 
 def traceroute(target: str) -> ScanResult:
@@ -181,6 +195,10 @@ def _parse_host(element: ET.Element) -> Host:
         state = port.find("state")
         service = port.find("service")
         ttl = state.get("reason_ttl") if state is not None else None
+        scripts = {
+            script.get("id", ""): {"output": script.get("output", ""), "data": _parse_table(script)}
+            for script in port.findall("script")
+        }
         host.ports.append(
             Port(
                 protocol=port.get("protocol", ""),
@@ -192,6 +210,7 @@ def _parse_host(element: ET.Element) -> Host:
                 reason=state.get("reason", "") if state is not None else "",
                 reason_ttl=int(ttl) if ttl and ttl.isdigit() else None,
                 reason_ip=state.get("reason_ip", "") if state is not None else "",
+                scripts=scripts,
             )
         )
 
@@ -227,3 +246,16 @@ def _parse_host(element: ET.Element) -> Host:
             )
         )
     return host
+
+
+def _parse_table(element: ET.Element):
+    """NSE structured output (<table>/<elem>) as dicts and lists."""
+    children = [child for child in element if child.tag in ("table", "elem")]
+    if not children:
+        return {}
+    keyed = all(child.get("key") for child in children)
+    values = []
+    for child in children:
+        value = _parse_table(child) if child.tag == "table" else (child.text or "")
+        values.append((child.get("key"), value))
+    return {key: value for key, value in values} if keyed else [value for _, value in values]

@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from networkografo import settings
-from networkografo.gui import build_command
+from networkografo.core import settings
+from networkografo.ui.gui import build_command
 
 
 def test_gui_commands():
@@ -28,7 +28,7 @@ def test_settings_round_trip(tmp_path):
 
 
 def test_summary_for_the_penguin():
-    from networkografo.gui import SAY, summarize
+    from networkografo.ui.gui import SAY, summarize
 
     serious = ["│ CRITICAL │ 10.0.0.5 │\n", "│ HIGH     │ 10.0.0.5 │\n", "│ INFO     │ 10.0.0.5 │\n"]
     mood, message = summarize(serious, 0, "es")
@@ -45,14 +45,14 @@ def test_summary_for_the_penguin():
 
 
 def test_tux_has_every_line_in_both_languages():
-    from networkografo.gui import SAY
+    from networkografo.ui.gui import SAY
 
     assert set(SAY["es"]) == set(SAY["en"])
 
 
 def test_scope_editor_helpers(tmp_path):
-    from networkografo.gui import parse_networks, write_scope
-    from networkografo.scope import load_scope
+    from networkografo.ui.gui import parse_networks, write_scope
+    from networkografo.core.scope import load_scope
 
     networks, bad = parse_networks("192.168.1.0/24\n\n10.0.0.5, 10.0.0.0/8\n")
     assert networks == ["192.168.1.0/24", "10.0.0.5/32", "10.0.0.0/8"] and bad is None

@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from networkografo import shodan
-from networkografo.gui import build_command, is_alert, reaction_for
-from networkografo.rules import analyze_scan
+from networkografo.recon import shodan
+from networkografo.ui.gui import build_command, is_alert, reaction_for
+from networkografo.analysis.rules import analyze_scan
 
 
 def test_only_public_ips(monkeypatch):

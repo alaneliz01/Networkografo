@@ -105,12 +105,10 @@ LA FORMA FACIL: correr "nwg" solo.
                   Abajo se ve la salida en vivo.
                 - Derecha: Tux, el pinguino, con su globo de dialogo. Te dice
                   que hacer, que esta haciendo y el resultado en palabras
-                  simples, y en espanol con su toque ("¡Ay, carambolas!
-                  Este tiene firewall", "¡Tierra a la vista! 12 equipos
-                  en el radar"). Tiene varias frases por situacion para
+                  simples, y en espanol con su toque Tiene varias frases por situacion para
                   no repetirse. Y reacciona:
                     camina   -> esperando
-                    catalejo -> escaneando
+                    mirando  -> escaneando
                     trapea   -> analizando (IA, revisar equipo)
                     maracas  -> termino bien
                     mirada   -> encontro algo grave o hubo un error
@@ -121,8 +119,8 @@ LA FORMA FACIL: correr "nwg" solo.
                   (con "📍 Usar mi red actual") para cambiarlas sin tocar
                   scope.toml a mano.
                 - Recuerda los ultimos objetivos que usaste.
-                Las animaciones estan en assets/penguin/ y se crean con:
-                  python tools/prepare_penguin.py idle=caminar.webp
+                Las animaciones estan en assets/tux/ y se crean con:
+                  python tools/prepare_tux.py idle=caminar.webp
                     scanning=catalejo.gif working=trapear.gif
                     happy=maracas.gif alert=mirada.jpg
                 (acepta GIF, WebP, JPG o PNG; necesita pillow, que viene
@@ -197,6 +195,32 @@ LOS COMANDOS (por si los quieres escribir directo):
       SHODAN_API_KEY usa la API completa (banners, organizacion, SO).
       Ojo: Shodan relaciona CVEs por version de software; confirmalos
       antes de ponerlos en un reporte.
+
+  nwg vulns <ip>
+      Vulnerabilidades conocidas. Detecta la version de cada servicio y
+      el script vulners de Nmap la cruza con CVEs y exploits publicos
+      (CVSS, y si hay exploit). Ademas COMPARA CON TU HISTORIAL: que
+      vulnerabilidades o puertos son nuevos y cuales desaparecieron desde
+      el ultimo escaneo del mismo equipo.
+        --min-cvss N   solo de este puntaje para arriba (por defecto 4)
+        --ai, --lang   igual que en ports
+      vulners manda a vulners.com solo versiones de software, nunca IPs.
+      Necesita internet y servicios que reporten version.
+
+  nwg visibility
+      ¿Que tan visible soy? Puntaje de 0 a 100 y nivel (Ninja, Discreto,
+      Visible, Muy expuesto). Revisa: VPN, proxy, firewall del equipo,
+      servicios escuchando en la red, NAT, IPv6, si el nombre del equipo
+      revela tu usuario, tu DNS y que ve Shodan de tu IP publica.
+      Cada punto trae un consejo. --offline para no consultar internet.
+      En la GUI esta debajo de Tux ("Tu visibilidad", boton Medir).
+
+  nwg clean
+      Limpia el historial: borra escaneos, mapas y reportes guardados.
+      Muestra que va a borrar y pide confirmacion.
+        --older-than N   solo lo de hace mas de N dias
+        --include-log    tambien la bitacora (es tu evidencia: cuidado)
+      En la GUI: boton "Limpiar historial".
 
   nwg analyze <archivo ports-....json>
       Vuelve a analizar un escaneo guardado sin escanear otra vez.
@@ -293,88 +317,34 @@ y no necesita alcance porque no toca otros equipos.
 6. CARPETAS Y ARCHIVOS: QUE HAY EN CADA UNO Y POR QUE
 ------------------------------------------------------------------------------
 
-Networkografo/                  Raiz del proyecto (repositorio de git).
-|
-|-- networkografo/              EL CODIGO. Un paquete de Python: cada
-|   |                           archivo hace UNA cosa, para que sea facil
-|   |                           de entender, probar y crecer.
-|   |
-|   |-- __init__.py             Marca la carpeta como paquete y guarda la
-|   |                           version (__version__).
-|   |-- __main__.py             Permite correrlo con "python -m networkografo".
-|   |-- menu.py                 El menu interactivo de la CLI.
-|   |-- gui.py                  La ventana (tkinter). Cada boton corre el
-|   |                           mismo comando nwg y muestra su salida.
-|   |                           Incluye al pinguino y sus reacciones.
-|   |-- shodan.py               Consultas a Shodan (InternetDB o API).
-|   |-- settings.py             Preferencias guardadas (idioma de la IA).
-|   |-- trace.py                Rutas y saltos (Nmap o tracert/traceroute).
-|   |-- firewall.py             Deduce firewalls a partir de la evidencia.
-|   |-- roles.py                Que es cada equipo: firewall, switch,
-|   |                           servidor... por fabricante, SO y puertos.
-|   |-- topology.py             El mapa: arbol, Mermaid y HTML.
-|   |-- banner.py               El banner de inicio: el planeta con la lupa
-|   |                           gigante y el logo NWG. Se adapta al ancho de
-|   |                           la terminal. Se quita con --no-banner.
-|   |-- cli.py                  La puerta de entrada: comandos, opciones,
-|   |                           tablas, avisos y errores. No escanea ni
-|   |                           analiza por si mismo: llama a los demas.
-|   |-- scope.py                El alcance autorizado. La parte de
-|   |                           seguridad mas importante.
-|   |-- context.py              "Donde estoy": IP local, gateway, DNS (un
-|   |                           metodo para Windows, Linux y macOS), IP
-|   |                           publica, NAT y CGNAT.
-|   |-- nmap.py                 Ejecuta Nmap y convierte su XML en objetos.
-|   |-- rules.py                Capa 1: las reglas de seguridad propias.
-|   |-- ai.py                   Capas 2 y 3: Ollama y Claude, y como se
-|   |                           elige entre ellos.
-|   |-- redact.py               Anonimiza IPs, MACs y nombres antes de
-|   |                           enviar a Claude y los restaura despues.
-|   `-- output.py               Guarda JSON y reportes con fecha y hora en
-|                               el nombre, y escribe la bitacora.
-|
-|-- tests/                      PRUEBAS AUTOMATICAS (82) con pytest. No
-|   |                           necesitan Nmap, Ollama, Claude ni internet.
-|   |-- test_scope.py           Alcance: dentro, fuera, excluidos.
-|   |-- test_nmap.py            Lectura del XML de Nmap.
-|   |-- test_context.py         Rutas, DNS y deteccion de NAT.
-|   |-- test_rules.py           Que cada regla califique bien.
-|   |-- test_redact.py          Que no quede ningun dato real y que se
-|   |                           restauren bien.
-|   |-- test_ai.py              Eleccion de proveedor y errores claros.
-|   |-- test_cli.py             Los comandos de punta a punta, incluido
-|   |                           que Claude no reciba nada si dices "no".
-|   `-- fixtures/
-|       `-- nmap_ports.xml      Salida de Nmap de un laboratorio ficticio.
-|
-|-- install.ps1                 Instalador de un paso para Windows.
-|-- nwg.cmd                     Lanzador de Windows: .
-wg sin activar .venv.
-|-- assets/penguin/             Las 5 reacciones del pinguino (GIF) y su
-|                               velocidad (timing.json). No se suben a
-|                               GitHub: son imagenes de terceros.
-|-- tools/prepare_penguin.py    Convierte tus imagenes en esas reacciones.
-|-- docs/map-example.html       Mapa interactivo de ejemplo (datos ficticios).
-|-- install.sh                  Instalador de un paso para Linux y macOS.
-|-- scope.example.toml          Ejemplo del archivo de alcance.
-|-- scope.toml                  (Lo crea el instalador.) Tu alcance real.
-|                               NO se sube a GitHub.
-|-- pyproject.toml              La "ficha" del proyecto: nombre, version,
-|                               dependencias y el comando nwg.
-|-- README.md                   Presentacion en ingles para GitHub.
-|-- docs/banner.svg             Imagen del banner para el README.
-|-- DOCUMENTACION.txt           Este archivo.
-|-- LICENSE                     Licencia MIT.
-|-- .gitignore                  Lo que git NO sube: .venv, temporales,
-|                               resultados de escaneos y scope.toml.
-|
-|-- .venv/                      (Generada) Entorno virtual. No se sube.
-|-- nwg-output/                 (Generada) Resultados, reportes y
-|                               bitacora. No se sube: puede tener datos
-|                               de una auditoria.
-|-- networkografo.egg-info/     (Generada) Datos de instalacion de pip.
-|-- .vscode/                    Ajustes de VS Code.
-`-- .git/                       Historial de git. No se toca a mano.
+La explicacion completa (cada archivo, cada libreria, como viajan los
+datos y por que esta asi) esta en docs/ARQUITECTURA.md. Resumen:
+
+Networkografo/
+|-- networkografo/        EL CODIGO, separado por funcion:
+|   |-- core/             La base: alcance (scope), Nmap, archivos y
+|   |                     bitacora (output), preferencias (settings).
+|   |-- recon/            Lo que observa la red: contexto, rutas (trace),
+|   |                     firewall, shodan, vulns, visibility.
+|   |-- analysis/         Lo que interpreta: reglas, roles de equipos,
+|   |                     IA (ai) y anonimizador (redact).
+|   |-- reports/          Lo que dibuja: topologia (arbol, Mermaid, HTML).
+|   `-- ui/               Como lo usas: cli, menu, gui y banner.
+|-- tests/                Pruebas automaticas y datos de ejemplo.
+|-- assets/tux/           Las animaciones de Tux (GIF) y en originals/ tus
+|                         imagenes originales. No se suben a GitHub.
+|-- docs/                 ARQUITECTURA.md, el banner y un mapa de ejemplo.
+|-- tools/prepare_tux.py  Convierte imagenes en las reacciones de Tux.
+|-- install.ps1/.sh       Instaladores de un paso.
+|-- nwg.cmd               Lanzador de Windows (.
+wg sin activar nada).
+|-- pyproject.toml        Ficha del proyecto: dependencias y comando nwg.
+|-- scope.example.toml    Ejemplo de alcance (tu scope.toml no se sube).
+|-- README.md             Presentacion en ingles para GitHub.
+`-- DOCUMENTACION.txt     Esta guia.
+
+Generadas (no se suben): .venv/ (entorno virtual), nwg-output/
+(resultados y bitacora), networkografo.egg-info/ (datos de pip).
 
 
 ------------------------------------------------------------------------------
@@ -424,7 +394,7 @@ Con el entorno activado:
     pip install -e ".[dev]"      (solo la primera vez: instala pytest)
     pytest
 
-Hoy hay 82 pruebas. Correlas antes de cada commit.
+Hoy hay 93 pruebas. Correlas antes de cada commit.
 
 
 ------------------------------------------------------------------------------

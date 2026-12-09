@@ -1,9 +1,9 @@
-"""Prepare the GUI mascot reactions: any image (GIF, WebP, JPG, PNG) -> assets/penguin/<reaction>.gif
+"""Prepare Tux's reactions for the GUI: any image (GIF, WebP, JPG, PNG) -> assets/tux/<reaction>.gif
 
 Resizes, replaces the plain background with the GUI's dark color and saves the
 frame timings, so the GUI only needs tkinter at run time.
 
-    python tools/prepare_penguin.py idle=Tux-walk.webp scanning=tux-grep.gif ...
+    python tools/prepare_tux.py idle=assets/tux/originals/Tux-walk.webp scanning=... 
 
 Needs Pillow (pip install pillow), only for this script.
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageSequence
 
 REACTIONS = ("idle", "scanning", "working", "happy", "alert")
-OUT = Path(__file__).resolve().parent.parent / "assets" / "penguin"
+OUT = Path(__file__).resolve().parent.parent / "assets" / "tux"
 HEIGHT = 170
 BACKGROUND = (5, 10, 7)  # the GUI background, #050a07
 

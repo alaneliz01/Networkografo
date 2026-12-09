@@ -13,9 +13,9 @@ from dataclasses import asdict, dataclass, field
 
 from rich.tree import Tree
 
-from networkografo.context import NetworkContext
-from networkografo.roles import ROLES, identify, sort_key
-from networkografo.trace import TraceResult
+from networkografo.recon.context import NetworkContext
+from networkografo.analysis.roles import ROLES, identify, sort_key
+from networkografo.recon.trace import TraceResult
 
 KIND_ICON = {"me": "🖥️", "gateway": "🚪", "internet": "🌐", "hop": "🔀", "silent": "❔", "network": "🖧", "host": "💻"}
 KIND_STYLE = {"me": "bold bright_green", "gateway": "bold yellow", "internet": "bold bright_cyan",

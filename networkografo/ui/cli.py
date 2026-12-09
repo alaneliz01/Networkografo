@@ -20,19 +20,24 @@ from rich.markdown import Markdown
 from rich.panel import Panel
 from rich.table import Table
 
-from networkografo import __version__, settings
-from networkografo.ai import AIError, analyze, claude_configured, ollama_models, resolve_provider
-from networkografo.banner import print_banner
-from networkografo.context import NetworkContext, gather_context
-from networkografo.firewall import PROBE_PORTS, assess
-from networkografo.nmap import (NmapError, ScanResult, ack_probe, discover_hosts, find_nmap, inventory_scan,
-                                probe_filtering, scan_ports)
-from networkografo.output import log_action, write_json, write_text
-from networkografo.rules import RULES, Finding, analyze_scan, findings_markdown
-from networkografo.scope import ScopeError, check_target, load_scope, local_network, open_target
-from networkografo.shodan import ShodanError, api_key, is_public, lookup, public_ips_from_results
-from networkografo.topology import NetworkView, build_topology, render_html, render_mermaid, render_tree
-from networkografo.trace import trace
+from networkografo import __version__
+
+from networkografo.core import settings
+from networkografo.analysis.ai import AIError, analyze, claude_configured, ollama_models, resolve_provider
+from networkografo.ui.banner import print_banner
+from networkografo.recon.context import NetworkContext, gather_context
+from networkografo.recon.firewall import PROBE_PORTS, assess
+from networkografo.core.nmap import (NmapError, ScanResult, ack_probe, discover_hosts, find_nmap, inventory_scan,
+                                     probe_filtering, scan_ports, vuln_scan)
+from networkografo.core.output import AUDIT_LOG, clean_history, history, log_action, write_json, write_text
+from networkografo.analysis.rules import RULES, Finding, analyze_scan, findings_markdown
+from networkografo.core.scope import ScopeError, check_target, load_scope, local_network, open_target
+from networkografo.recon.shodan import ShodanError, api_key, is_public, lookup, public_ips_from_results
+from networkografo.reports.topology import NetworkView, build_topology, render_html, render_mermaid, render_tree
+from networkografo.recon.trace import trace
+from networkografo.recon.visibility import assess as assess_visibility
+from networkografo.recon.visibility import gather as gather_visibility
+from networkografo.recon.vulns import compare, previous_scan, vulns_from_scan
 
 app = typer.Typer(
     help="Networkografo: map the network you are standing on. Only for networks you own or are authorized to test.",
@@ -109,7 +114,7 @@ def main(
     STATE["scope_enforced"] = settings.scope_enforced() and not no_scope
     if not no_banner:
         print_banner(console)
-    if not STATE["scope_enforced"] and ctx.invoked_subcommand not in (None, "settings", "doctor", "gui"):
+    if not STATE["scope_enforced"] and ctx.invoked_subcommand not in (None, "settings", "doctor", "gui", "clean", "visibility"):
         console.print("[bold yellow]⚠ Scope check is OFF:[/] [yellow]any target is accepted. "
                       "Use it only on networks you own or are authorized to test.[/]")
     if ctx.invoked_subcommand is None:
@@ -123,7 +128,7 @@ def main(
         if mode == "2":
             gui()
         else:
-            from networkografo.menu import run_menu
+            from networkografo.ui.menu import run_menu
             run_menu()
         raise typer.Exit()
 
@@ -322,6 +327,102 @@ def map_command(
           "nwg ports <ip> --ai auto", "dig into a server")
 
 
+LEVEL_STYLE = {"ninja": "bold bright_green", "discreet": "bold green", "visible": "bold yellow", "exposed": "bold red"}
+LEVEL_TEXT = {"ninja": "Ninja: very hard to see", "discreet": "Discreet", "visible": "Visible",
+              "exposed": "Very exposed"}
+CHECK_ICON = {"good": "[green]✔[/]", "warn": "[yellow]![/]", "bad": "[red]✖[/]", "info": "[cyan]i[/]"}
+
+
+@app.command("visibility")
+def visibility_command(
+    offline: Annotated[bool, typer.Option("--offline", help="Do not ask the internet about your public IP.")] = False,
+    output: OutputOption = DEFAULT_OUTPUT,
+) -> None:
+    """How visible am I? VPN, proxy, firewall, listening services, NAT, IPv6, device name and public IP exposure."""
+    with console.status("Checking how visible this machine is..."):
+        report = assess_visibility(gather_visibility(check_internet=not offline))
+    style = LEVEL_STYLE[report.level]
+    console.print(Panel(f"[{style}]{report.icon}  {report.score}/100 · {LEVEL_TEXT[report.level]}[/]",
+                        title="👁️ Visibility", border_style=style.split()[-1]))
+    console.print(f"Visibility score: {report.score}/100 ({report.level})")
+    table = _table("What makes you visible")
+    for column in ("", "Check", "Result", "Tip"):
+        table.add_column(column)
+    for check in report.checks:
+        table.add_row(CHECK_ICON[check.status], check.name, check.detail, check.tip or "-")
+    console.print(table)
+    path = write_json(output, "visibility", report.to_dict())
+    log_action(output, "visibility", score=report.score, level=report.level, internet=not offline, result=str(path))
+    console.print(f"[dim]Higher = harder to see and reach. Saved to {path}[/]")
+
+
+@app.command("vulns")
+def vulns_command(
+    target: Annotated[str, typer.Argument(help="IP, hostname or network (CIDR).")],
+    scope: ScopeOption = DEFAULT_SCOPE,
+    min_cvss: Annotated[float, typer.Option("--min-cvss", help="Only vulnerabilities with this CVSS or more.")] = 4.0,
+    ai: AIOption = AIChoice.off,
+    model: ModelOption = None,
+    lang: LangOption = None,
+    yes: YesOption = False,
+    output: OutputOption = DEFAULT_OUTPUT,
+) -> None:
+    """Known vulnerabilities (CVEs and public exploits) for each service version, and what changed since last time."""
+    checked, exclude = _check_scope(scope, target)
+    log_action(output, "vulns", target=checked, excluded=exclude, min_cvss=min_cvss, scope_check=_scope_mode())
+    with console.status(f"Looking for known vulnerabilities on {checked} (versions + vulners)..."):
+        result = _run_nmap(lambda: vuln_scan(checked, min_cvss=min_cvss, exclude=exclude))
+    scan = result.to_dict()
+    path = _save(output, "vulns", result)
+    found = vulns_from_scan(scan)
+    if not scan["hosts"]:
+        console.print(f"[yellow]{checked} did not answer: it is off, or a firewall drops everything "
+                      f"(check with: nwg firewall <ip>).[/]")
+
+    if found:
+        table = _table(f"Known vulnerabilities ({len(found)}) · CVSS {min_cvss:g}+")
+        for column in ("Severity", "Where", "Software", "ID", "CVSS", "Exploit"):
+            table.add_column(column)
+        for vuln in found[:30]:
+            table.add_row(f"[{SEVERITY_STYLE[vuln.severity]}]{vuln.severity.upper()}[/]",
+                          f"{vuln.host}\n{vuln.port}/{vuln.protocol}", vuln.software or vuln.service or "-",
+                          vuln.id, f"{vuln.cvss:g}" if vuln.cvss is not None else "-",
+                          "[bold red]yes[/]" if vuln.exploit else "-")
+        console.print(table)
+        if len(found) > 30:
+            console.print(f"[dim]... and {len(found) - 30} more in {path}[/]")
+        exploits = sum(1 for vuln in found if vuln.exploit)
+        if exploits:
+            console.print(f"[bold red]{exploits} have a public exploit:[/] [red]patch those first.[/]")
+        console.print("[dim]Matched by software version: confirm each one before reporting it.[/]")
+    elif not any("vulners" in (p.get("scripts") or {}) for h in scan["hosts"] for p in h.get("ports", [])):
+        console.print("[yellow]vulners returned nothing: it needs internet access, and services with a detected "
+                      "version.[/]")
+    else:
+        console.print(f"[green]No known vulnerabilities with CVSS {min_cvss:g}+ for the detected versions.[/]")
+
+    hosts = {host["address"] for host in scan["hosts"]}
+    earlier = previous_scan(output, hosts, exclude=path)
+    changes = compare(scan, earlier[1] if earlier else None, earlier[0].name if earlier else None)
+    if earlier:
+        lines = [f"[bold]Since {earlier[0].name}:[/]"]
+        lines += [f"[red]+ {v.id}[/] ({v.cvss:g}) on {v.host}:{v.port}" if v.cvss is not None else
+                  f"[red]+ {v.id}[/] on {v.host}:{v.port}" for v in changes.new_vulns[:10]]
+        lines += [f"[green]- {v.id}[/] fixed on {v.host}:{v.port}" for v in changes.fixed_vulns[:10]]
+        lines += [f"[yellow]+ port {h}:{p} is now open[/]" for h, p in changes.new_ports]
+        lines += [f"[green]- port {h}:{p} is now closed[/]" for h, p in changes.closed_ports]
+        if not changes.anything:
+            lines.append("[green]No changes: same ports and same vulnerabilities.[/]")
+        console.print(Panel("\n".join(lines), title="🕰️ Compared with your history", border_style="cyan"))
+    write_json(output, "vulns-changes", changes.to_dict())
+    log_action(output, "vulns-done", target=checked, vulns=len(found), exploits=sum(v.exploit for v in found),
+               new=len(changes.new_vulns), fixed=len(changes.fixed_vulns), result=str(path))
+
+    _analyze_and_report(scan, ai, model, _lang(lang), yes, output)
+    _next(f"nwg vulns {checked} --ai auto", "let the AI prioritize these vulnerabilities",
+          "nwg clean --older-than 30", "clean results older than 30 days")
+
+
 @app.command("shodan")
 def shodan_command(
     ip: Annotated[str | None, typer.Argument(help="A public IP. Default: your public IP and the public IPs in your results.")] = None,
@@ -407,11 +508,45 @@ def analyze_command(
 def gui() -> None:
     """Open the graphical window (same tools as the CLI)."""
     try:
-        from networkografo.gui import run_gui
+        from networkografo.ui.gui import run_gui
     except ImportError:
         _fail("The GUI needs tkinter. On Kali/Debian: sudo apt install python3-tk")
     console.print("[dim]Opening the Networkografo window...[/]")
     run_gui()
+
+
+@app.command()
+def clean(
+    older_than: Annotated[float | None, typer.Option("--older-than", help="Only results older than N days.")] = None,
+    include_log: Annotated[bool, typer.Option("--include-log", help="Also delete the audit log (evidence!).")] = False,
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="Do not ask for confirmation.")] = False,
+    output: OutputOption = DEFAULT_OUTPUT,
+) -> None:
+    """Delete saved results (scans, maps, reports). The audit log is kept unless --include-log."""
+    files = history(output, older_than, include_log)
+    if not files:
+        console.print("[green]Nothing to clean.[/]")
+        return
+    size = sum(path.stat().st_size for path in files)
+    kinds: dict[str, int] = {}
+    for path in files:
+        kind = path.name.split("-")[0] if "-" in path.name else path.name
+        kinds[kind] = kinds.get(kind, 0) + 1
+    table = _table(f"History to delete · {len(files)} files · {size / 1024:.0f} KB")
+    table.add_column("Type")
+    table.add_column("Files", justify="right")
+    for kind, count in sorted(kinds.items()):
+        table.add_row(kind, str(count))
+    console.print(table)
+    if include_log:
+        console.print(f"[yellow]{AUDIT_LOG} is your evidence of what was run and when; it will be deleted too.[/]")
+    if not yes and not typer.confirm("Delete them permanently?", default=False):
+        console.print("[dim]Nothing was deleted.[/]")
+        return
+    freed = clean_history(files)
+    if not include_log:
+        log_action(output, "clean", files=len(files), freed_bytes=freed, older_than_days=older_than)
+    console.print(f"[green]Deleted {len(files)} files ({freed / 1024:.0f} KB).[/]")
 
 
 @app.command()

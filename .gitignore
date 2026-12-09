@@ -14,9 +14,9 @@ scope.toml
 # GUI mascot: put your GIF at assets/mascot.gif. It is not uploaded so a
 # third-party image does not end up in the public repo (remove this line if the GIF is yours).
 assets/mascot.gif
-# Penguin reactions for the GUI (made with tools/prepare_penguin.py) and the
+# Penguin reactions for the GUI (made with tools/prepare_tux.py) and the
 # source images in the project root: third-party art, kept out of the public repo.
-assets/penguin/
+assets/tux/
 /*.gif
 /*.webp
 /*.jpg
