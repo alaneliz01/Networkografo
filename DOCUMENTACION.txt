@@ -1,5 +1,5 @@
 ==============================================================================
-                     NETWORKOGRAFO (nwg) - DOCUMENTACION
+                     NETWORKGRAFO (nwg) - DOCUMENTACION
 ==============================================================================
 
 Version: 0.1.0.dev0 (en desarrollo)
@@ -24,7 +24,7 @@ Indice
 1. QUE ES Y PARA QUE SIRVE
 ------------------------------------------------------------------------------
 
-Networkografo es una herramienta de linea de comandos para auditorias y
+Networkgrafo es una herramienta de linea de comandos para auditorias y
 pentests AUTORIZADOS. Su objetivo es entender una red desde adentro, desde
 el punto donde estas conectado:
 
@@ -36,7 +36,7 @@ el punto donde estas conectado:
     servicio, y una IA opcional que prioriza y sugiere siguientes pasos.
   - (Proximamente) Que firewalls filtran el trafico y como es la topologia.
 
-El comando es "nwg". Tambien funciona "networkografo".
+El comando es "nwg". Tambien funciona "networkgrafo".
 
 
 ------------------------------------------------------------------------------
@@ -56,7 +56,7 @@ Linux (Kali, Debian, Ubuntu) o macOS:
 
 Que hace el instalador, en orden:
   1. Revisa que tengas Python 3.11+.
-  2. Crea el entorno virtual .venv e instala Networkografo con todo lo que
+  2. Crea el entorno virtual .venv e instala Networkgrafo con todo lo que
      necesita (typer, rich y el SDK de Anthropic para Claude).
   3. Revisa Nmap. Si falta, te ofrece instalarlo (winget en Windows, apt o
      brew en Linux/macOS).
@@ -102,29 +102,63 @@ LA FORMA FACIL: correr "nwg" solo.
                   lo que necesita (objetivo con ejemplo, y opciones como
                   IA o "Rapido" solo cuando aplican). Boton ▶ EJECUTAR
                   (o Enter; doble clic en una accion la corre directo).
-                  Abajo se ve la salida en vivo.
+                  Abajo hay tres pestanas, todo dentro de la ventana:
+                    SALIDA      -> lo que va diciendo el comando, en vivo.
+                    TOPOLOGIA   -> el mapa de equipos de 'Mapa completo de la
+                                   red': Internet, gateway, saltos, segmentos y
+                                   cada equipo con su color por rol (firewall
+                                   rojo, router amarillo, servidor azul...).
+                                   Clic en un equipo = detalles y puertos.
+                                   Arrastra para moverte, rueda = zoom,
+                                   "Ajustar" lo recentra y "PNG" lo guarda en
+                                   nwg-output para tu reporte.
+                    MAPA        -> el mapa mundial de '¿Donde esta?': tu (verde),
+                                   objetivos (cyan) y la ruta (amarillo). Clic
+                                   en un punto = ubicacion, proveedor, distancia
+                                   y aviso de anycast. Arrastra, rueda o +/- para
+                                   el zoom. Los mosaicos (Esri, gratis) se
+                                   guardan en ~/.networkgrafo/tiles; sin
+                                   internet se dibuja una reticula.
+                  Nada se abre solo y al iniciar las pestanas estan vacias.
+                  Cuando un comando genera una topologia o un mapa, su
+                  pestana se marca con ● hasta que la abras, y Tux te avisa.
+                  "🕘 Historial" (en cada pestana) lista las topologias y
+                  mapas guardados con fecha, objetivos y equipos; elige uno
+                  y se carga, sin volver a escanear.
                 - Derecha: Tux, el pinguino, con su globo de dialogo. Te dice
                   que hacer, que esta haciendo y el resultado en palabras
                   simples, y en espanol con su toque Tiene varias frases por situacion para
                   no repetirse. Y reacciona:
-                    camina   -> esperando
-                    mirando  -> escaneando
-                    trapea   -> analizando (IA, revisar equipo)
-                    maracas  -> termino bien
-                    mirada   -> encontro algo grave o hubo un error
-                  Debajo: Abrir mapa, Abrir reporte y Abrir resultados
-                  (se activan cuando hay algo que abrir).
+                    laptop bajo el brazo -> esperando (parpadea)
+                    lupa en el ojo       -> escaneando (como detective)
+                    teclea en la laptop  -> revisando tu equipo (la pantalla
+                                            mira hacia el; tu ves la tapa)
+                    toma agua como loco  -> la IA esta pensando (la IA
+                                            gasta mucha agua, es el chiste)
+                    salta                -> termino bien
+                    "!" y sudor          -> encontro algo grave
+                    ojos X_X, pantalla
+                    roja y humo          -> hubo un error
+                    brazos cruzados y
+                    ceja levantada       -> le diste Ejecutar sin el dato
+                                            que necesita: te juzga
+                  Debajo: Topologia y Mapa (cambian de pestana), Reporte y
+                  Resultados (se activan cuando hay algo que abrir).
                 - Arriba: el interruptor "🔒 Alcance: activado / 🔓
                   desactivado", tus redes y el boton "Editar alcance"
                   (con "📍 Usar mi red actual") para cambiarlas sin tocar
                   scope.toml a mano.
                 - Recuerda los ultimos objetivos que usaste.
-                Las animaciones estan en assets/tux/ y se crean con:
-                  python tools/prepare_tux.py idle=caminar.webp
-                    scanning=catalejo.gif working=trapear.gif
-                    happy=maracas.gif alert=mirada.jpg
-                (acepta GIF, WebP, JPG o PNG; necesita pillow, que viene
-                con pip install -e ".[dev]")
+                Tux es pixel art original dibujado con codigo
+                (networkgrafo/ui/tux_sprite.py): sudadera negra con
+                capucha y cordones verde neon, ojos negros, su laptop y
+                su lupa. No usa imagenes: cada pose son figuras sobre una
+                cuadricula de 48x52 pixeles con contorno automatico (y un
+                borde gris para que la sudadera negra se vea sobre el
+                fondo oscuro). Reacciones: idle, scanning, working,
+                drinking, happy, alert, error y judging.
+                Para exportarlo como SVG y GIF animado (docs/):
+                  python tools/export_tux.py
   Ademas, cada comando termina sugiriendo que correr despues (lineas ➜).
 
 LOS COMANDOS (por si los quieres escribir directo):
@@ -139,7 +173,7 @@ LOS COMANDOS (por si los quieres escribir directo):
 
   nwg settings --lang es|en
       Idioma en que responde la IA. Se guarda en
-      ~/.networkografo/settings.json. Sin opciones, muestra el actual.
+      ~/.networkgrafo/settings.json. Sin opciones, muestra el actual.
 
   nwg context
       Donde estoy: IP local, gateway, DNS, IP publica de salida, NAT y
@@ -196,6 +230,26 @@ LOS COMANDOS (por si los quieres escribir directo):
       Ojo: Shodan relaciona CVEs por version de software; confirmalos
       antes de ponerlos en un reporte.
 
+  nwg geo [ips o dominios]
+      ¿Donde esta? Ubica en un mapa mundial donde estas tu, las IPs
+      publicas que indiques y los saltos de tu ultimo 'nwg trace'.
+      Muestra pais, ciudad, proveedor, ASN y distancia en km.
+      Si un salto responde mas rapido de lo que la luz tardaria en
+      llegar a su ciudad registrada, avisa que es anycast/CDN.
+      Pregunta a 4 bases gratis a la vez (ipwho.is, ip-api.com,
+      ipinfo.io, ipapi.co) y votan: muestra cuantas coinciden
+      (ej. 3/4) y que dicen las demas.
+      Tu IP publica es donde SALE tu trafico a internet: en una
+      oficina, con VPN o por el nodo de tu proveedor puede ser otra
+      ciudad. Guarda donde estas de verdad una sola vez:
+        nwg settings --my-location "Guadalajara, Jalisco"
+        (o coordenadas 20.67,-103.35, que no se envian a nadie)
+      y el mapa te pone ahi, con 'Tu salida a internet' aparte.
+      Sin ubicacion guardada usa la de Windows (si tiene permiso)
+      y si no, la de tu IP publica. 'auto' la borra. Pasivo. Guarda
+      geomap-*.html (sin internet dibuja una reticula mundial).
+      La ubicacion es aproximada: ciudad del ISP o del centro de datos.
+
   nwg vulns <ip>
       Vulnerabilidades conocidas. Detecta la version de cada servicio y
       el script vulners de Nmap la cruza con CVEs y exploits publicos
@@ -213,14 +267,15 @@ LOS COMANDOS (por si los quieres escribir directo):
       servicios escuchando en la red, NAT, IPv6, si el nombre del equipo
       revela tu usuario, tu DNS y que ve Shodan de tu IP publica.
       Cada punto trae un consejo. --offline para no consultar internet.
-      En la GUI esta debajo de Tux ("Tu visibilidad", boton Medir).
+      En la GUI esta debajo de Tux ("Tu visibilidad", boton Medir), con
+      tu VPN, tu proxy, tu firewall y tu DNS a la vista.
 
   nwg clean
       Limpia el historial: borra escaneos, mapas y reportes guardados.
       Muestra que va a borrar y pide confirmacion.
         --older-than N   solo lo de hace mas de N dias
         --include-log    tambien la bitacora (es tu evidencia: cuidado)
-      En la GUI: boton "Limpiar historial".
+      (Solo en la terminal; tambien puedes borrar la carpeta nwg-output a mano.)
 
   nwg analyze <archivo ports-....json>
       Vuelve a analizar un escaneo guardado sin escanear otra vez.
@@ -241,7 +296,7 @@ EL INTERRUPTOR DE ALCANCE
   de la herramienta, no la necesidad de tener permiso.
 
 SOBRE VLANs Y CONFIGURACION DE SWITCHES
-  Desde un solo equipo no se ven las VLANs directamente. Networkografo
+  Desde un solo equipo no se ven las VLANs directamente. Networkgrafo
   muestra cada subred como un "segmento (probable VLAN)", porque casi
   siempre cada VLAN tiene su propia subred. Para ver VLANs reales y
   puertos de switch hace falta escuchar CDP/LLDP o leer por SNMP con
@@ -320,21 +375,19 @@ y no necesita alcance porque no toca otros equipos.
 La explicacion completa (cada archivo, cada libreria, como viajan los
 datos y por que esta asi) esta en docs/ARQUITECTURA.md. Resumen:
 
-Networkografo/
-|-- networkografo/        EL CODIGO, separado por funcion:
+Networkgrafo/
+|-- networkgrafo/        EL CODIGO, separado por funcion:
 |   |-- core/             La base: alcance (scope), Nmap, archivos y
 |   |                     bitacora (output), preferencias (settings).
 |   |-- recon/            Lo que observa la red: contexto, rutas (trace),
-|   |                     firewall, shodan, vulns, visibility.
+|   |                     firewall, shodan, geo, vulns, visibility.
 |   |-- analysis/         Lo que interpreta: reglas, roles de equipos,
 |   |                     IA (ai) y anonimizador (redact).
 |   |-- reports/          Lo que dibuja: topologia (arbol, Mermaid, HTML).
 |   `-- ui/               Como lo usas: cli, menu, gui y banner.
 |-- tests/                Pruebas automaticas y datos de ejemplo.
-|-- assets/tux/           Las animaciones de Tux (GIF) y en originals/ tus
-|                         imagenes originales. No se suben a GitHub.
 |-- docs/                 ARQUITECTURA.md, el banner y un mapa de ejemplo.
-|-- tools/prepare_tux.py  Convierte imagenes en las reacciones de Tux.
+|-- tools/export_tux.py   Exporta a Tux como SVG y GIF animado para docs.
 |-- install.ps1/.sh       Instaladores de un paso.
 |-- nwg.cmd               Lanzador de Windows (.
 wg sin activar nada).
@@ -344,7 +397,7 @@ wg sin activar nada).
 `-- DOCUMENTACION.txt     Esta guia.
 
 Generadas (no se suben): .venv/ (entorno virtual), nwg-output/
-(resultados y bitacora), networkografo.egg-info/ (datos de pip).
+(resultados y bitacora), networkgrafo.egg-info/ (datos de pip).
 
 
 ------------------------------------------------------------------------------
@@ -394,7 +447,7 @@ Con el entorno activado:
     pip install -e ".[dev]"      (solo la primera vez: instala pytest)
     pytest
 
-Hoy hay 93 pruebas. Correlas antes de cada commit.
+Hoy hay 95 pruebas. Correlas antes de cada commit.
 
 
 ------------------------------------------------------------------------------
@@ -402,13 +455,13 @@ Hoy hay 93 pruebas. Correlas antes de cada commit.
 ------------------------------------------------------------------------------
 
 Una regla nueva (lo mas comun):
-  1. En networkografo/rules.py agrega un Rule(...) a la lista RULES con:
+  1. En networkgrafo/rules.py agrega un Rule(...) a la lista RULES con:
        id, severidad, titulo, por que importa, como se corrige y CON QUE
        coincide: ports=(...), services=(...) o product=r"regex de version".
   2. Agrega su prueba en tests/test_rules.py.
 
 Un modulo nuevo (ejemplo: nwg trace):
-  1. Crea networkografo/trace.py con la logica (sin print ni tablas).
+  1. Crea networkgrafo/trace.py con la logica (sin print ni tablas).
   2. Si usa Nmap, agrega su perfil en nmap.py.
   3. En cli.py agrega una funcion con @app.command() que revise el
      alcance (_check_scope), anote en la bitacora (log_action), llame a tu

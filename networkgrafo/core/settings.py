@@ -1,16 +1,24 @@
-"""User preferences that persist between runs (stored in ~/.networkografo/settings.json)."""
+"""User preferences that persist between runs (stored in ~/.networkgrafo/settings.json)."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-SETTINGS_FILE = Path.home() / ".networkografo" / "settings.json"
+SETTINGS_FILE = Path.home() / ".networkgrafo" / "settings.json"
+# Preferences from before the rename (Networkografo -> Networkgrafo) are moved over once.
+OLD_SETTINGS_FILE = Path.home() / ".networkografo" / "settings.json"
 DEFAULTS = {"lang": "es", "scope_enforced": True}
 LANGUAGES = {"es": "español", "en": "English"}
 
 
 def load(path: Path = SETTINGS_FILE) -> dict:
+    if path == SETTINGS_FILE and not path.exists() and OLD_SETTINGS_FILE.is_file():
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(OLD_SETTINGS_FILE.read_text(encoding="utf-8"), encoding="utf-8")
+        except OSError:
+            pass
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):

@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from networkografo.core.nmap import parse_nmap_xml
-from networkografo.analysis.rules import analyze_scan, findings_markdown
+from networkgrafo.core.nmap import parse_nmap_xml
+from networkgrafo.analysis.rules import analyze_scan, findings_markdown
 
 FIXTURE = Path(__file__).parent / "fixtures" / "nmap_ports.xml"
 
@@ -50,4 +50,4 @@ def test_sorted_by_severity():
 def test_markdown():
     text = findings_markdown(analyze_scan(scan_with((23, "telnet", "", ""))))
     assert "[HIGH] Telnet exposed" in text
-    assert "10.0.0.5 23/tcp" in text
+    assert "10.0.0.5 port 23/tcp" in text

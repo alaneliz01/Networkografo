@@ -1,8 +1,8 @@
 <div align="center">
 
-![Networkografo banner: a planet under a giant magnifying glass](docs/banner.svg)
+![Networkgrafo banner: a planet under a giant magnifying glass](docs/banner.svg)
 
-# 🗺️ Networkografo
+# 🗺️ Networkgrafo
 
 **Map the network you are standing on.**
 
@@ -30,9 +30,9 @@ A command-line tool for **authorized** security audits and pentests that shows w
 
 When you plug into a network for an audit or an internal pentest, the first questions are always the same: *Where am I? How does this network reach the internet? What is around me? What is filtering the traffic?*
 
-Answering them means juggling `ipconfig`, `route`, `nslookup`, Nmap and a notebook. **Networkografo (`nwg`)** brings those answers together in one tool, flags risky services with built-in rules, keeps evidence of every step and, if you want, lets an AI explain the results and suggest next steps.
+Answering them means juggling `ipconfig`, `route`, `nslookup`, Nmap and a notebook. **Networkgrafo (`nwg`)** brings those answers together in one tool, flags risky services with built-in rules, keeps evidence of every step and, if you want, lets an AI explain the results and suggest next steps.
 
-> Formerly **IAnmap** (Nmap + local AI). Networkografo keeps that idea and grows it into a full network mapper.
+> Formerly **IAnmap** (Nmap + local AI). Networkgrafo keeps that idea and grows it into a full network mapper.
 
 ## ✨ Features
 
@@ -47,6 +47,7 @@ Answering them means juggling `ipconfig`, `route`, `nslookup`, Nmap and a notebo
 | 🧱 | `nwg firewall` | Is a firewall filtering a host? Verdict, evidence (dropped ports, ICMP rejects, TTLs, ACK probes) and where it is | ✅ |
 | 🛰️ | `nwg shodan` | What the internet sees of your public IPs: open ports, hostnames, tags and known CVEs (free Shodan InternetDB, or the full API with `SHODAN_API_KEY`), graded by the built-in rules | ✅ |
 | 🐞 | `nwg vulns` | Known CVEs and public exploits for each service version (Nmap's vulners script), and **what changed since the last scan** of the same host | ✅ |
+| 📍 | `nwg geo` | Where is it? You, public IPs and the hops of your last trace on a dark world map, with distance and an anycast/CDN check (a hop that answers faster than light could travel). Four free databases vote (ipwho.is, ip-api.com, ipinfo.io, ipapi.co); offline fallback map | ✅ |
 | 👁️ | `nwg visibility` | How visible am I? A 0-100 score from VPN, proxy, local firewall, listening services, NAT, IPv6, device name, DNS and what Shodan sees of your public IP | ✅ |
 | 🧹 | `nwg clean` | Delete saved results (optionally only older ones); the audit log is kept | ✅ |
 | 🛡️ | Built-in rules | 22 rules: backdoors, clear-text protocols, exposed databases and admin services, with severity and fix | ✅ |
@@ -57,11 +58,11 @@ Answering them means juggling `ipconfig`, `route`, `nslookup`, Nmap and a notebo
 
 ## 🚀 Quick start
 
-One script installs everything: the virtual environment, Networkografo and, if you accept, Nmap, Ollama and a free local model. You only need **Python 3.11+**.
+One script installs everything: the virtual environment, Networkgrafo and, if you accept, Nmap, Ollama and a free local model. You only need **Python 3.11+**.
 
 ```powershell
-git clone https://github.com/alaneliz01/IAnmap.git networkografo
-cd networkografo
+git clone https://github.com/alaneliz01/Networkografo.git networkgrafo
+cd networkgrafo
 powershell -ExecutionPolicy Bypass -File .\install.ps1      # Windows
 ```
 
@@ -76,7 +77,11 @@ Add `-Yes` (Windows) or `--yes` (Linux) to accept every optional step. Then:
 source .venv/bin/activate && nwg   # Linux / macOS
 ```
 
-`nwg` asks whether you want the **CLI** (an interactive menu, so you never have to remember a command) or the **GUI**: a guided window in Spanish or English where you pick an action, it explains it and asks only for what it needs, and **Tux**, the penguin mascot, tells you what it is doing and what it found in plain words (with a sense of humor in Spanish). The scope can be edited from the window. Every command also ends by suggesting what to run next.
+`nwg` asks whether you want the **CLI** (an interactive menu, so you never have to remember a command) or the **GUI**: a guided window in Spanish or English where you pick an action, it explains it and asks only for what it needs, and **Tux**, the hoodie-wearing penguin, tells you what it is doing and what it found in plain words (with a sense of humor in Spanish). Results stay inside the window, and nothing opens by itself: a tab gets a ● when a command leaves something new in it, and its **🕘 History** list loads any earlier topology or map without scanning again. An **Output** tab, a **Topology** tab (the device map, colored by role: click a device for its details, drag, zoom, export to PNG) and a **Map** tab (the world map of `nwg geo` on dark tiles, cached, with a grid when offline). The scope can be edited from the window. Every command also ends by suggesting what to run next.
+
+<p align="center"><img src="docs/tux-reactions.gif" alt="Tux reactions: idle, scanning, working, drinking, happy, alert, error, judging" width="820"></p>
+
+Tux is original pixel art drawn by code (`networkgrafo/ui/tux_sprite.py`): no image files, one drawing shared by the GUI, the window icon and the docs. He wears a black hoodie and carries his laptop. Eight reactions: idle, scanning (magnifier at his eye), working (typing, screen facing him), drinking (the AI is thinking, so he chugs water: AI is thirsty), happy, alert ("!"), error (X_X eyes and a red screen) and judging (arms crossed, eyebrow up, when you press Run without the data it needs).
 
 ## 🧑‍💻 Usage
 
@@ -156,6 +161,21 @@ nwg shodan 45.33.32.156      # one IP
 ```
 
 Passive: Shodan already scanned those IPs, nothing is sent to the target. Free by default (InternetDB, no key); set `SHODAN_API_KEY` for banners, organization and OS.
+
+### Where is it?
+
+```bash
+nwg geo                          # you + the public IPs in your results + your last trace
+nwg geo scanme.nmap.org 8.8.8.8  # IPs or domains
+```
+
+Saves `geomap-*.html`: a world map with you (green), targets (cyan) and the route of your last `nwg trace` (yellow). Locations are approximate (city of the ISP or datacenter). If a hop answers faster than light could reach its registered city, it is flagged as anycast/CDN.
+
+Your public IP is where your traffic *leaves* to the internet: in an office, with a VPN or behind your ISP's hub it can be another city. Save where you really are once and it is shown apart from your internet exit:
+
+```bash
+nwg settings --my-location "Guadalajara, Jalisco"   # or coordinates: 20.67,-103.35 (not sent anywhere)
+```
 
 ### 6. What does a host expose?
 
@@ -245,16 +265,15 @@ Nmap runs with XML output (`-oX -`), which is stable across versions and easy to
 ## 🧱 Project layout
 
 ```text
-networkografo/
+networkgrafo/
 ├── core/       # scope, Nmap runner/parser, results and audit log, settings
-├── recon/      # context, trace, firewall, shodan, vulns, visibility
+├── recon/      # context, trace, firewall, shodan, geo, vulns, visibility
 ├── analysis/   # built-in rules, device roles, AI (Ollama/Claude), anonymizer
 ├── reports/    # topology: terminal tree, Mermaid, HTML
-└── ui/         # CLI, interactive menu, GUI with Tux, banner
+└── ui/         # CLI, interactive menu, GUI, Tux (pixel art drawn by code), banner
 tests/          # pytest suite with saved Nmap outputs, no network needed
-assets/tux/     # Tux's animations for the GUI (not in the repo)
 docs/           # architecture (Spanish), banner, example map
-tools/          # prepare_tux.py: turns images into Tux's reactions
+tools/          # export_tux.py: Tux as SVG and an animated GIF for the docs
 ```
 
 Each layer only uses the ones below it. The full architecture, file by file and library by library, is in [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) (Spanish); the user guide is in [DOCUMENTACION.txt](DOCUMENTACION.txt).
@@ -268,7 +287,7 @@ pytest
 
 ## ⚖️ Legal
 
-Networkografo is for education and for networks you own or have **written authorization** to test. Scanning networks without permission may be illegal; responsibility lies entirely with the user.
+Networkgrafo is for education and for networks you own or have **written authorization** to test. Scanning networks without permission may be illegal; responsibility lies entirely with the user.
 
 ## 📜 License
 

@@ -1,4 +1,4 @@
-from networkografo.recon.trace import TraceHop, build_result, parse_trace_output
+from networkgrafo.recon.trace import TraceHop, build_result, parse_trace_output
 
 TRACERT_ES = """
 Traza a la dirección 45.33.32.156 sobre un máximo de 20 saltos:

@@ -13,9 +13,10 @@ from dataclasses import asdict, dataclass, field
 
 from rich.tree import Tree
 
-from networkografo.recon.context import NetworkContext
-from networkografo.analysis.roles import ROLES, identify, sort_key
-from networkografo.recon.trace import TraceResult
+from networkgrafo.recon.context import NetworkContext
+from networkgrafo.analysis.roles import ROLES, identify, role_label, service_label, sort_key
+from networkgrafo.core.i18n import tr
+from networkgrafo.recon.trace import TraceResult
 
 KIND_ICON = {"me": "🖥️", "gateway": "🚪", "internet": "🌐", "hop": "🔀", "silent": "❔", "network": "🖧", "host": "💻"}
 KIND_STYLE = {"me": "bold bright_green", "gateway": "bold yellow", "internet": "bold bright_cyan",
@@ -74,40 +75,68 @@ def build_topology(context: NetworkContext | None, views: list[NetworkView]) -> 
     local_ip = context.local_ip if context else None
     gateway_ip = context.gateway if context else None
 
-    me = topo.add(Node("me", "me", "This machine", local_ip or ""))
+    me = topo.add(Node("me", "me", tr("This machine", "Este equipo"), local_ip or ""))
     edge = me
     if gateway_ip:
-        edge = topo.add(Node(f"gw-{gateway_ip}", "gateway", "Gateway", gateway_ip))
+        edge = topo.add(Node(f"gw-{gateway_ip}", "gateway", tr("Gateway", "Puerta de enlace"), gateway_ip))
         topo.link(me, edge)
     if context:
-        public = context.public_ip or "public IP not checked"
+        public = context.public_ip or tr("public IP not checked", "IP pública sin consultar")
         internet = topo.add(Node("internet", "internet", "Internet", f"{public} · NAT: {context.nat}"))
         topo.link(edge, internet)
 
     for view in views:
+        kind = _network_kind(view.network)
+        identified = [(host, identify(host, gateway_ip)) for host in view.hosts if host.get("state", "up") == "up"]
+        if kind == "loopback":
+            # 127.0.0.1 is this machine itself: its services go on "This machine", not on a segment
+            for host, role in identified:
+                services = _host_detail(host, role) if role.role != "unknown" or host.get("ports") else ""
+                topo.nodes[me].detail = " · ".join(p for p in (local_ip or "", tr("loopback", "loopback"), services) if p)
+            continue
         parent = edge
+        if kind == "public" and "internet" in topo.nodes:
+            parent = "internet"      # an internet host hangs from the internet, not from your LAN
         if view.route:
-            for group in _hop_groups(view.route, {gateway_ip, local_ip, view.route.target}):
+            skip = {gateway_ip, local_ip, view.route.target}
+            if kind == "public":
+                skip |= {hop.address for hop in view.route.hops if hop.address and _network_kind(hop.address) != "public"}
+            for group in _hop_groups(view.route, skip):
                 if group[0].address:
                     hop = group[0]
-                    node = Node(f"hop-{hop.address}", "hop", f"Hop {hop.ttl}", hop.address)
+                    node = Node(f"hop-{hop.address}", "hop", tr("Hop {n}", "Salto {n}", n=hop.ttl), hop.address)
                 else:
                     first, last = group[0].ttl, group[-1].ttl
-                    name = f"Hop {first}" if first == last else f"Hops {first}-{last}"
-                    node = Node(f"silent-{view.network}-{first}", "silent", name, "no answer")
+                    name = tr("Hop {n}", "Salto {n}", n=first) if first == last else                         tr("Hops {a}-{b}", "Saltos {a}-{b}", a=first, b=last)
+                    node = Node(f"silent-{view.network}-{first}", "silent", name, tr("no answer", "sin respuesta"))
                 topo.link(parent, topo.add(node))
                 parent = node.id
 
         is_local = bool(local_ip) and _contains(view.network, local_ip)
-        identified = [(host, identify(host, gateway_ip)) for host in view.hosts if host.get("state", "up") == "up"]
+        if _single_address(view.network):
+            # one IP is a device, not a segment
+            address = view.network.split("/")[0]
+            if identified:
+                host, role = identified[0]
+                detail = _host_detail(host, role)
+                role_name = role.role
+            else:
+                detail, role_name = tr("no answer (off or filtered)", "sin respuesta (apagado o filtrado)"), "unknown"
+            if kind == "public":
+                detail = tr("on the internet", "en internet") + " · " + detail
+            topo.add(Node(f"host-{address}", "host", address, detail, role_name))
+            topo.link(parent, f"host-{address}")
+            continue
         identified.sort(key=lambda pair: (sort_key(pair[1].role), _ip_key(pair[0].get("address", ""))))
         counts: dict[str, int] = {}
         for _, role in identified:
             counts[role.role] = counts.get(role.role, 0) + 1
-        summary = " · ".join(f"{n} {ROLES[r][2].lower()}" for r, n in sorted(counts.items(), key=lambda i: sort_key(i[0])))
-        segment = "your segment" if is_local else "segment"
+        summary = " · ".join(f"{n} {role_label(r).lower()}"
+                             for r, n in sorted(counts.items(), key=lambda i: sort_key(i[0])))
+        segment = tr("your segment", "tu segmento") if is_local else tr("segment", "segmento")
         net_id = topo.add(Node(f"net-{view.network}", "network", view.network,
-                               f"{segment} (probable VLAN) · {summary or 'no live hosts'}"))
+                               tr("{segment} (probable VLAN) · {summary}", "{segment} (probable VLAN) · {summary}",
+                                  segment=segment, summary=summary or tr("no live hosts", "sin equipos vivos"))))
         topo.link(parent, net_id)
 
         for host, role in identified:
@@ -119,9 +148,27 @@ def build_topology(context: NetworkContext | None, views: list[NetworkView]) -> 
                 continue
             topo.add(Node(f"host-{address}", "host", address, _host_detail(host, role), role.role))
             if address == local_ip:
-                topo.nodes[f"host-{address}"].detail = "this machine · " + topo.nodes[f"host-{address}"].detail
+                topo.nodes[f"host-{address}"].detail = tr("this machine", "este equipo") + " · " +                     topo.nodes[f"host-{address}"].detail
             topo.link(net_id, f"host-{address}")
     return topo
+
+
+def _network_kind(network: str) -> str:
+    """loopback, public or private."""
+    try:
+        net = ipaddress.ip_network(network, strict=False)
+    except ValueError:
+        return "private"
+    if net.is_loopback:
+        return "loopback"
+    return "public" if net.is_global else "private"
+
+
+def _single_address(network: str) -> bool:
+    try:
+        return ipaddress.ip_network(network, strict=False).num_addresses == 1
+    except ValueError:
+        return False
 
 
 def _hop_groups(route: TraceResult, skip: set) -> list[list]:
@@ -141,7 +188,7 @@ def _host_detail(host: dict, role) -> str:
     names = host.get("hostnames") or []
     parts = [role.label]
     if role.services and role.role in ("server", "domain-controller", "storage"):
-        parts[0] += f" ({', '.join(role.services)})"
+        parts[0] += f" ({', '.join(service_label(s) for s in role.services)})"
     parts += [names[0] if names else "", host.get("vendor", ""), host.get("os", "")]
     return " · ".join(part for part in parts if part)
 
@@ -217,7 +264,7 @@ def layout(topo: Topology) -> dict[str, tuple[int, int]]:
     return positions
 
 
-def render_html(topo: Topology, title: str = "Networkografo map") -> str:
+def render_html(topo: Topology, title: str = "Networkgrafo map") -> str:
     positions = layout(topo)
     width = max(x for x, _ in positions.values()) + 170
     height = max(y for _, y in positions.values()) + 110
@@ -241,8 +288,12 @@ def render_html(topo: Topology, title: str = "Networkografo map") -> str:
         )
     legend = "".join(
         f'<span style="color:{ROLE_COLOR[role]}">{icon} {html.escape(label)}</span>'
-        for role, (icon, _, label) in ROLES.items()
+        for role, (icon, _, label) in ((r, (v[0], v[1], role_label(r))) for r, v in ROLES.items())
     )
+    subtitle = tr("Logical view from this machine. Hover a node for details.",
+                  "Vista lógica desde este equipo. Pasa el mouse sobre un nodo para ver detalles.")
+    footer = tr("Generated by Networkgrafo · authorized targets only",
+                "Generado por Networkgrafo · solo objetivos autorizados")
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -268,7 +319,7 @@ def render_html(topo: Topology, title: str = "Networkografo map") -> str:
 <body>
 <header>
   <h1>N W G // {html.escape(title)}</h1>
-  <div class="sub">Logical view from this machine. Hover a node for details.</div>
+  <div class="sub">{html.escape(subtitle)}</div>
   <div class="legend">{legend}</div>
 </header>
 <div class="wrap">
@@ -277,7 +328,7 @@ def render_html(topo: Topology, title: str = "Networkografo map") -> str:
 {chr(10).join(nodes)}
 </svg>
 </div>
-<footer>Generated by Networkografo · authorized targets only</footer>
+<footer>{html.escape(footer)}</footer>
 </body>
 </html>
 """

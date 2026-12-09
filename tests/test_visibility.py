@@ -1,5 +1,5 @@
-from networkografo.recon.visibility import Facts, assess, is_vpn_name, parse_ss
-from networkografo.ui.gui import summarize
+from networkgrafo.recon.visibility import Facts, assess, is_vpn_name, parse_ss
+from networkgrafo.ui.gui import summarize
 
 
 def facts(**overrides):
@@ -50,10 +50,29 @@ def test_vpn_names_and_ss_parsing():
         ("0.0.0.0", 22), ("::1", 631)]
 
 
-def test_tux_talks_about_visibility_vulns_and_cleaning():
-    mood, message = summarize(["Visibility score: 44/100 (visible)\n"], 0, "es")
+def test_tux_talks_about_visibility_and_vulns():
+    mood, message = summarize({"visibility": {"score": 44, "level": "visible"}}, 0, "es")
     assert mood == "alert" and "44/100" in message
-    assert summarize(["Visibility score: 90/100 (ninja)\n"], 0, "en")[0] == "happy"
-    mood, message = summarize(["Known vulnerabilities (4) · CVSS 4+\n", "2 have a public exploit: patch\n"], 0, "en")
+    assert summarize({"visibility": {"score": 90, "level": "ninja"}}, 0, "en")[0] == "happy"
+    mood, message = summarize({"vulns": {"count": 4, "exploits": 2}}, 0, "en")
     assert mood == "alert" and "4 known" in message and "2 with a public exploit" in message
-    assert "3 file" in summarize(["Deleted 3 files (10 KB).\n"], 0, "en")[1]
+    assert summarize({"vulns": {"count": 0, "exploits": 0}}, 0, "en")[0] == "happy"
+
+
+def test_visibility_speaks_spanish():
+    from networkgrafo.core.i18n import set_lang
+
+    set_lang("es")
+    report = assess(facts(vpn_interfaces=["NordVPN (NordLynx)"], dns_servers=["8.8.8.8"]))
+    checks = {check.key: check for check in report.checks}
+    assert checks["vpn"].detail == "Activa: NordVPN (NordLynx)"
+    assert checks["firewall"].name == "Firewall del equipo"
+    assert "ve cada dominio" in checks["dns"].detail
+
+
+def test_vpn_labels():
+    from networkgrafo.recon.visibility import vpn_label
+
+    assert vpn_label("NordLynx") == "NordVPN (NordLynx)"
+    assert vpn_label("Ethernet 3", "Cisco AnyConnect Secure Mobility Client Virtual Miniport") ==         "Cisco AnyConnect (Ethernet 3)"
+    assert vpn_label("wg0") == "WireGuard (wg0)"

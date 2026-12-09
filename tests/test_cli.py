@@ -1,7 +1,7 @@
 from typer.testing import CliRunner
 
-from networkografo import __version__
-from networkografo.ui.cli import app
+from networkgrafo import __version__
+from networkgrafo.ui.cli import app
 
 runner = CliRunner()
 
@@ -26,7 +26,7 @@ def test_analyze_saved_scan_with_rules_only(tmp_path):
     import json
     from pathlib import Path
 
-    from networkografo.core.nmap import parse_nmap_xml
+    from networkgrafo.core.nmap import parse_nmap_xml
 
     fixture = Path(__file__).parent / "fixtures" / "nmap_ports.xml"
     scan_file = tmp_path / "ports.json"
@@ -43,7 +43,7 @@ def test_analyze_saved_scan_with_rules_only(tmp_path):
 
 
 def test_claude_asks_first_and_sends_nothing_on_no(tmp_path, monkeypatch):
-    from networkografo.ui import cli
+    from networkgrafo.ui import cli
 
     def must_not_run(*args, **kwargs):
         raise AssertionError("Claude was called without consent")
@@ -68,15 +68,15 @@ def test_analyze_rejects_other_json(tmp_path):
 def test_no_command_shows_banner_and_help():
     result = runner.invoke(app, [])
     assert result.exit_code == 0
-    assert "N E T W O R K O G R A F O" in result.output
+    assert "N E T W O R K G R A F O" in result.output
     assert "doctor" in result.output
 
 
 def test_no_banner_option():
     result = runner.invoke(app, ["--no-banner", "doctor"])
     assert result.exit_code == 0
-    assert "N E T W O R K O G R A F O" not in result.output
-    assert "Networkografo doctor" in result.output
+    assert "N E T W O R K G R A F O" not in result.output
+    assert "Networkgrafo doctor" in result.output
 
 
 def test_trace_needs_a_target_or_internet(tmp_path):
@@ -112,7 +112,7 @@ def test_no_scope_accepts_any_target_but_warns_and_logs(tmp_path):
 
 
 def test_open_target_and_local_network():
-    from networkografo.core.scope import local_network, open_target
+    from networkgrafo.core.scope import local_network, open_target
 
     assert open_target("10.0.0.0/8") == "10.0.0.0/8"
     assert open_target("192.168.1.7") == "192.168.1.7"

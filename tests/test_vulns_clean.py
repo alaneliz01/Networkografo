@@ -3,9 +3,9 @@ import os
 import time
 from pathlib import Path
 
-from networkografo.core.nmap import parse_nmap_xml
-from networkografo.core.output import clean_history, history
-from networkografo.recon.vulns import compare, previous_scan, vulns_from_scan
+from networkgrafo.core.nmap import parse_nmap_xml
+from networkgrafo.core.output import clean_history, history
+from networkgrafo.recon.vulns import compare, previous_scan, vulns_from_scan
 
 FIXTURE = Path(__file__).parent / "fixtures" / "nmap_vulners.xml"
 

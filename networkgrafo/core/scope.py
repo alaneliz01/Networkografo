@@ -1,4 +1,4 @@
-"""Authorized scope: Networkografo refuses to touch anything outside it."""
+"""Authorized scope: Networkgrafo refuses to touch anything outside it."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import socket
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+from networkgrafo.core.i18n import tr
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -45,7 +46,7 @@ class Scope:
 def load_scope(path: str | Path) -> Scope:
     path = Path(path)
     if not path.is_file():
-        raise ScopeError(f"Scope file not found: {path}")
+        raise ScopeError(tr("Scope file not found: {path}", "No se encontró el archivo de alcance: {path}", path=path))
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as error:
@@ -53,7 +54,8 @@ def load_scope(path: str | Path) -> Scope:
 
     allowed = _parse_networks(data.get("allowed", []), "allowed")
     if not allowed:
-        raise ScopeError("The scope must list at least one network in 'allowed'.")
+        raise ScopeError(tr("The scope must list at least one network in 'allowed'.",
+                             "El alcance debe tener al menos una red en 'allowed'."))
     excluded = _parse_networks(data.get("excluded", []), "excluded")
     return Scope(name=str(data.get("name", path.stem)), allowed=allowed, excluded=excluded)
 
@@ -66,7 +68,8 @@ def _parse_networks(values: object, key: str) -> tuple[Network, ...]:
         try:
             networks.append(ipaddress.ip_network(str(value), strict=False))
         except ValueError as error:
-            raise ScopeError(f"Invalid network in '{key}': {value!r}") from error
+            raise ScopeError(tr("Invalid network in '{key}': {value}", "Red no válida en '{key}': {value}",
+                                 key=key, value=repr(value))) from error
     return tuple(networks)
 
 
@@ -79,7 +82,7 @@ def resolve_target(target: str) -> str:
     try:
         return socket.gethostbyname(target)
     except (socket.gaierror, UnicodeError) as error:
-        raise ScopeError(f"Could not resolve '{target}'.") from error
+        raise ScopeError(tr("Could not resolve '{t}'.", "No se pudo resolver '{t}'.", t=target)) from error
 
 
 def check_target(scope: Scope, target: str) -> tuple[str, list[str]]:
@@ -95,13 +98,15 @@ def check_target(scope: Scope, target: str) -> tuple[str, list[str]]:
         except ValueError as error:
             raise ScopeError(f"Invalid network: {target!r}") from error
         if not scope.contains_network(network):
-            raise ScopeError(f"{network} is outside the authorized scope '{scope.name}'.")
+            raise ScopeError(tr("{net} is outside the authorized scope '{name}'.",
+                                 "{net} está fuera del alcance autorizado '{name}'.", net=network, name=scope.name))
         return str(network), scope.exclusions_for(network)
 
     ip = resolve_target(target)
     if not scope.contains(ip):
         shown = target if target == ip else f"{target} ({ip})"
-        raise ScopeError(f"{shown} is outside the authorized scope '{scope.name}'.")
+        raise ScopeError(tr("{shown} is outside the authorized scope '{name}'.",
+                             "{shown} está fuera del alcance autorizado '{name}'.", shown=shown, name=scope.name))
     return ip, []
 
 

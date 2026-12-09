@@ -12,7 +12,6 @@ import json
 import os
 import queue
 import random
-import re
 import subprocess
 import sys
 import threading
@@ -20,13 +19,16 @@ import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
+from tkinter import font as tkfont
 from tkinter import messagebox, scrolledtext, ttk
 
-from networkografo import __version__
+from networkgrafo import __version__
 
-from networkografo.core import settings
-from networkografo.recon.context import primary_local_ip
-from networkografo.core.scope import ScopeError, load_scope, local_network
+from networkgrafo.core import settings
+from networkgrafo.ui import tux_sprite
+from networkgrafo.ui.views import GeoView, TopologyView, describe_geo, describe_topology, history
+from networkgrafo.recon.context import primary_local_ip
+from networkgrafo.core.scope import ScopeError, load_scope, local_network
 
 BG, PANEL, CARD, FG, DIM, ACCENT, CYAN, RED, YELLOW = (
     "#050a07", "#0b1410", "#0f1d16", "#b9f6ca", "#5f9c7a", "#00ff9c", "#00e5ff", "#ff5252", "#ffd54a")
@@ -34,11 +36,10 @@ MONO = "Consolas"
 TEXT = "Segoe UI" if sys.platform == "win32" else "DejaVu Sans"
 SCOPE_FILE = Path("scope.toml")
 OUTPUT_DIR = Path("nwg-output")
-MASCOT_NAMES = ("mascot.gif", "mascota.gif")
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-PENGUIN_DIRS = (PROJECT_ROOT / "assets" / "tux", Path.cwd() / "assets" / "tux")
-REACTIONS = ("idle", "scanning", "working", "happy", "alert")
-ALERT_MARKERS = ("CRITICAL", "HIGH ", "Firewall confirmed", "Firewall likely", "Error:", "CVE-")
+TUX_SCALE = 4
+MAP_FILES, GEO_FILES = "map-[0-9]*.json", "geo-[0-9]*.json"
+REACTIONS = ("idle", "scanning", "working", "drinking", "happy", "alert", "error", "judging")
 
 # key, icon, what it needs (none / host / network / optional), options it shows
 ACTIONS = [
@@ -50,12 +51,12 @@ ACTIONS = [
     ("firewall", "🧱", "host", ()),
     ("trace", "🧭", "optional", ()),
     ("shodan", "🛰️", "optional", ()),
+    ("geo", "📍", "optional", ()),
     ("visibility", "👁", "none", ()),
     ("analyze", "🔁", "none", ("ai",)),
     ("doctor", "🩺", "none", ()),
 ]
-# Run from buttons, not from the action list.
-HIDDEN_ACTIONS = [("clean", "🧹", "none", ())]
+
 
 TEXTS = {
     "es": {
@@ -68,7 +69,7 @@ TEXTS = {
         "ai": "Análisis con IA", "all_ports": "Todos los puertos (lento)", "quick": "Rápido (solo equipos)",
         "ai_off": "sin IA", "ai_auto": "auto (gratis si hay Ollama)", "ai_ollama": "Ollama (local, gratis)",
         "ai_claude": "Claude (de pago, anonimizado)",
-        "open_map": "🌐 Abrir mapa", "open_report": "📄 Abrir reporte", "open_folder": "📂 Abrir resultados",
+        "open_topo": "🕸 Topología", "open_geo": "🌍 Mapa", "open_report": "📄 Reporte", "open_folder": "📂 Resultados",
         "console": "SALIDA", "needs_none": "No necesita objetivo: solo dale a Ejecutar.",
         "needs_optional": "Opcional. Vacío = {empty}.", "needs_required": "Obligatorio.",
         "context.title": "¿Dónde estoy?", "context.desc": "Tu IP, gateway, DNS, IP pública y si hay NAT. No escanea nada.",
@@ -90,6 +91,9 @@ TEXTS = {
         "shodan.title": "¿Expuesto en internet?",
         "shodan.desc": "Pregunta a Shodan qué ve internet de una IP pública: puertos, etiquetas y CVEs. Pasivo.",
         "shodan.example": "45.33.32.156", "shodan.empty": "tu IP pública y las de tus resultados",
+        "geo.title": "¿Dónde está?",
+        "geo.desc": "Ubica en un mapa mundial dónde estás tú y dónde están IPs públicas o dominios, con la ruta de tu último trace. Pasivo y gratis.",
+        "geo.example": "scanme.nmap.org", "geo.empty": "tú y las IPs públicas de tus resultados",
         "analyze.title": "Re-analizar el último escaneo",
         "analyze.desc": "Vuelve a pasar reglas e IA sobre tu último escaneo de puertos, sin escanear.",
         "doctor.title": "Revisar mi equipo", "doctor.desc": "Revisa si tienes Nmap, Ollama, Claude, Shodan y alcance.",
@@ -99,12 +103,10 @@ TEXTS = {
         "visibility.title": "¿Qué tan visible soy?",
         "visibility.desc": "Mide qué tan expuesto e identificable eres: VPN, proxy, firewall, servicios abiertos, "
                            "NAT, IPv6, nombre del equipo y qué ve internet de tu IP pública.",
-        "clean.title": "Limpiar historial",
         "vis.title": "👁 Tu visibilidad", "vis.none": "sin medir", "vis.measure": "Medir",
         "vis.ninja": "Ninja", "vis.discreet": "Discreto", "vis.visible": "Visible", "vis.exposed": "Muy expuesto",
-        "clean_button": "🧹 Limpiar historial",
-        "clean.ask": "Se borrarán los escaneos, mapas y reportes guardados en nwg-output. La bitácora se "
-                     "conserva. ¿Continuar?",
+        "vis.vpn": "VPN", "vis.proxy": "Proxy", "vis.fw": "Firewall", "vis.dns": "DNS", "vis.no_vpn": "ninguna",
+        "vis.no_proxy": "ninguno", "vis.fw_on": "activo", "vis.fw_off": "apagado",
         "scope.title": "Alcance autorizado",
         "scope.help": "Una red o IP por línea (ej. 192.168.1.0/24 o 10.0.0.5). Solo redes tuyas o con permiso "
                       "por escrito.",
@@ -112,12 +114,17 @@ TEXTS = {
         "scope.save": "Guardar", "scope.cancel": "Cancelar", "scope.invalid": "No es una red válida: {value}",
         "scope.empty": "Agrega al menos una red permitida.",
         "scope.on": "🔒 Alcance: activado", "scope.off": "🔓 Alcance: desactivado", "scope.any": "cualquier objetivo",
-        "scope.disable_ask": "Al desactivar el alcance, Networkografo acepta cualquier IP o red. Cada uso queda "
+        "scope.disable_ask": "Al desactivar el alcance, Networkgrafo acepta cualquier IP o red. Cada uso queda "
                              "en la bitácora. Úsalo solo en redes tuyas o con permiso por escrito. ¿Desactivar?",
         "scope.my_network": "📍 Usar mi red actual", "map.empty_off": "tu red actual", "tux": "Tux 🐧",
         "claude.ask": "Claude es un servicio de pago en la nube. Las IPs, MACs y nombres se reemplazan por "
                       "etiquetas antes de enviar. ¿Enviar el escaneo anonimizado?",
         "nothing_to_open": "Todavía no hay nada que abrir.",
+        "tab.out": "SALIDA", "tab.topo": "🕸 TOPOLOGÍA", "tab.geo": "🌍 MAPA", "fit": "⟳ Ajustar",
+        "history": "🕘 Historial", "history.none": "sin historial todavía",
+        "png": "💾 PNG", "png_saved": "Guardé la topología en {path}",
+        "topo.help": "Clic en un equipo = sus detalles · arrastra para mover · rueda = zoom",
+        "geo.help": "Clic en un punto = detalles · arrastra para moverte · rueda o +/− = zoom",
     },
     "en": {
         "subtitle": "map the network you are standing on",
@@ -129,7 +136,7 @@ TEXTS = {
         "ai": "AI analysis", "all_ports": "All ports (slow)", "quick": "Quick (hosts only)",
         "ai_off": "no AI", "ai_auto": "auto (free if Ollama runs)", "ai_ollama": "Ollama (local, free)",
         "ai_claude": "Claude (paid, anonymized)",
-        "open_map": "🌐 Open map", "open_report": "📄 Open report", "open_folder": "📂 Open results",
+        "open_topo": "🕸 Topology", "open_geo": "🌍 Map", "open_report": "📄 Report", "open_folder": "📂 Results",
         "console": "OUTPUT", "needs_none": "No target needed: just press Run.",
         "needs_optional": "Optional. Empty = {empty}.", "needs_required": "Required.",
         "context.title": "Where am I?", "context.desc": "Your IP, gateway, DNS, public IP and NAT. Scans nothing.",
@@ -151,6 +158,9 @@ TEXTS = {
         "shodan.title": "Exposed on the internet?",
         "shodan.desc": "Asks Shodan what the internet sees of a public IP: ports, tags and CVEs. Passive.",
         "shodan.example": "45.33.32.156", "shodan.empty": "your public IP and the ones in your results",
+        "geo.title": "Where is it?",
+        "geo.desc": "Shows on a world map where you are and where public IPs or domains are, with the route of your last trace. Passive and free.",
+        "geo.example": "scanme.nmap.org", "geo.empty": "you and the public IPs in your results",
         "analyze.title": "Re-analyze the last scan",
         "analyze.desc": "Runs the rules and AI again on your last port scan, without scanning.",
         "doctor.title": "Check my setup", "doctor.desc": "Checks Nmap, Ollama, Claude, Shodan and your scope.",
@@ -160,11 +170,10 @@ TEXTS = {
         "visibility.title": "How visible am I?",
         "visibility.desc": "Measures how exposed and identifiable you are: VPN, proxy, firewall, open services, NAT, "
                            "IPv6, device name and what the internet sees of your public IP.",
-        "clean.title": "Clean history",
         "vis.title": "👁 Your visibility", "vis.none": "not measured", "vis.measure": "Measure",
         "vis.ninja": "Ninja", "vis.discreet": "Discreet", "vis.visible": "Visible", "vis.exposed": "Very exposed",
-        "clean_button": "🧹 Clean history",
-        "clean.ask": "Saved scans, maps and reports in nwg-output will be deleted. The audit log is kept. Continue?",
+        "vis.vpn": "VPN", "vis.proxy": "Proxy", "vis.fw": "Firewall", "vis.dns": "DNS", "vis.no_vpn": "none",
+        "vis.no_proxy": "none", "vis.fw_on": "on", "vis.fw_off": "off",
         "scope.title": "Authorized scope",
         "scope.help": "One network or IP per line (e.g. 192.168.1.0/24 or 10.0.0.5). Only networks you own or "
                       "have written permission to test.",
@@ -172,12 +181,17 @@ TEXTS = {
         "scope.save": "Save", "scope.cancel": "Cancel", "scope.invalid": "Not a valid network: {value}",
         "scope.empty": "Add at least one allowed network.",
         "scope.on": "🔒 Scope check: on", "scope.off": "🔓 Scope check: off", "scope.any": "any target",
-        "scope.disable_ask": "With the scope check off, Networkografo accepts any IP or network. Every run is "
+        "scope.disable_ask": "With the scope check off, Networkgrafo accepts any IP or network. Every run is "
                              "logged. Use it only on networks you own or have written permission to test. Turn it off?",
         "scope.my_network": "📍 Use my current network", "map.empty_off": "your current network", "tux": "Tux 🐧",
         "claude.ask": "Claude is a paid cloud service. IPs, MACs and hostnames are replaced with placeholders "
                       "before sending. Send the anonymized scan?",
         "nothing_to_open": "Nothing to open yet.",
+        "tab.out": "OUTPUT", "tab.topo": "🕸 TOPOLOGY", "tab.geo": "🌍 MAP", "fit": "⟳ Fit",
+        "history": "🕘 History", "history.none": "no history yet",
+        "png": "💾 PNG", "png_saved": "Topology saved to {path}",
+        "topo.help": "Click a device = its details · drag to move · wheel = zoom",
+        "geo.help": "Click a point = details · drag to move · wheel or +/− = zoom",
     },
 }
 
@@ -191,12 +205,17 @@ SAY = {
         "no_scope": ["Antes de escanear, dime qué redes puedes revisar (✏️ Editar alcance), o desactiva "
                      "el alcance si ya tienes permiso."],
         "pick": ["{title}: {desc}"],
-        "need_target": ["Me falta el objetivo, compa. Escribe algo como {example}.",
-                        "¿Y a quién le echo el catalejo? Escribe algo como {example}."],
-        "no_scan": ["Todavía no hay escaneo guardado. Primero usa 'Escanear un equipo'."],
-        "running": ["Sacando el catalejo... {what}", "Echando un vistazo... {what}", "Tux en acción: {what}",
+        "need_target": ["¿Y el objetivo? 🤨 Así no se puede, compa. Escribe algo como {example}.",
+                        "¿Escanear... la nada? 🤨 Te estoy juzgando. Escribe algo como {example}.",
+                        "Mmm. Sin objetivo no hay paraíso. Prueba con {example}."],
+        "no_scan": ["¿Re-analizar qué? 🤨 Todavía no hay escaneo. Primero usa 'Escanear un equipo'."],
+        "running": ["Sacando la lupa... {what}", "Echando un vistazo... {what}", "Tux en acción: {what}",
                     "Patitas a la obra: {what}"],
-        "error": ["¡Ups! Tux se resbaló en el hielo: {message}", "Uy, algo salió mal: {message}"],
+        "ai": ["La IA está pensando... y yo tomando agua como loco 💧. Esta cosa tiene sed.",
+               "Analizando con IA. Cada respuesta cuesta su vasito de agua 💧, glu glu glu.",
+               "La IA piensa, yo me hidrato por los dos 💧."],
+        "error": ["¡Error! Se me trabó la laptop 💥: {message}", "Uy, algo tronó: {message}",
+                  "Esto no estaba en el plan 😵: {message}"],
         "findings": ["¡Santo cielo! Encontré {critical} crítico(s) y {high} alto(s). Esto hay que reportarlo.",
                      "¡Agárrate, que hay hallazgos! {critical} crítico(s) y {high} alto(s). Revisa la tabla.",
                      "¡Recórcholis! {critical} crítico(s) y {high} alto(s). Aquí hay chamba."],
@@ -211,8 +230,8 @@ SAY = {
                  "¡Órale! {count} CVEs según Shodan. Toca confirmarlos uno por uno."],
         "minor": ["Todo tranquilo: {total} hallazgo(s) menores ({medium} medio(s), {low} bajo(s), {info} info).",
                   "Nada grave, solo {total} detallito(s): {medium} medio(s), {low} bajo(s), {info} info."],
-        "map": ["¡Tierra a la vista! {hosts} equipos en el radar. Dale a 🌐 Abrir mapa.",
-                "¡Mapa listo! {hosts} equipos mapeados. Dale a 🌐 Abrir mapa."],
+        "map": ["¡Tierra a la vista! {hosts} equipos en el radar. Míralos en la pestaña 🕸 Topología.",
+                "¡Mapa listo! {hosts} equipos mapeados. Está en la pestaña 🕸 Topología."],
         "done": ["¡Listo! Todo quedó guardado en nwg-output.", "¡Misión cumplida! Resultados en nwg-output."],
         "stopped": ["Detenido. Tux se toma un descanso 🐧.", "Frenamos. Cuando quieras seguimos."],
         "vis_ninja": ["¡Modo ninja! Ni yo te encuentro 🥷 ({score}/100).",
@@ -226,7 +245,8 @@ SAY = {
         "vulns_found": ["¡Cuidado! {count} vulnerabilidades conocidas y {exploits} con exploit público. "
                         "Parchea esas primero.", "¡Órale! {count} vulnerabilidades ({exploits} con exploit). Toca parchar."],
         "vulns_none": ["Ninguna vulnerabilidad conocida para esas versiones. ¡Bien parchado!"],
-        "cleaned": ["¡Rechinando de limpio! Borré {files} archivo(s).", "Historial limpio: {files} archivo(s) fuera."],
+        "geo": ["¡Te encontré! Andas por {city}, {country}. Míralo en la pestaña 🌍 Mapa.",
+                "Según el radar estás en {city}, {country}. Está en la pestaña 🌍 Mapa."],
         "scope_off": ["Alcance desactivado: puedes usar cualquier IP. Recuerda, solo con permiso 😉."],
         "scope_on": ["Alcance activado: solo toco las redes de tu lista."],
     },
@@ -237,11 +257,13 @@ SAY = {
         "no_scope": ["Before scanning, tell me which networks you may test (✏️ Edit scope), or turn the scope "
                      "check off if you already have permission."],
         "pick": ["{title}: {desc}"],
-        "need_target": ["I need a target. Type something like {example}.",
-                        "Where should I point the spyglass? Type something like {example}."],
-        "no_scan": ["There is no saved scan yet. Use 'Scan a device' first."],
-        "running": ["Spyglass out... {what}", "Taking a look... {what}", "Tux in action: {what}"],
-        "error": ["Oops! Tux slipped on the ice: {message}", "Something went wrong: {message}"],
+        "need_target": ["And the target? 🤨 I'm judging you. Type something like {example}.",
+                        "Scan... nothing? 🤨 Type something like {example}."],
+        "no_scan": ["Re-analyze what? 🤨 There is no saved scan yet. Use 'Scan a device' first."],
+        "running": ["Magnifier out... {what}", "Taking a look... {what}", "Tux in action: {what}"],
+        "ai": ["The AI is thinking... and I'm chugging water 💧. This thing is thirsty.",
+               "AI at work. Every answer costs a glass of water 💧, glug glug."],
+        "error": ["Error! My laptop froze 💥: {message}", "Something broke: {message}"],
         "findings": ["Holy smokes! {critical} critical and {high} high. This needs a report.",
                      "Heads up! {critical} critical and {high} high. Check the table."],
         "firewall_yes": ["Well, golly! This one has a firewall. {verdict}.",
@@ -251,8 +273,8 @@ SAY = {
         "firewall_no": ["No firewall in sight. The road is open! (not always good news)."],
         "cves": ["Whoa! Shodan sees {count} known CVEs. Confirm them before reporting."],
         "minor": ["All calm: {total} minor finding(s) ({medium} medium, {low} low, {info} info)."],
-        "map": ["Land ho! {hosts} devices on the radar. Press 🌐 Open map.",
-                "Map ready! {hosts} devices mapped. Press 🌐 Open map."],
+        "map": ["Land ho! {hosts} devices on the radar. See them in the 🕸 Topology tab.",
+                "Map ready! {hosts} devices mapped. It is in the 🕸 Topology tab."],
         "done": ["Done! Everything was saved in nwg-output.", "Mission accomplished! Results in nwg-output."],
         "stopped": ["Stopped. Tux is taking a break 🐧."],
         "vis_ninja": ["Ninja mode! Even I can't find you 🥷 ({score}/100)."],
@@ -261,7 +283,7 @@ SAY = {
         "vis_exposed": ["Well, golly! {score}/100: more exposed than a penguin on a beach. Check the tips."],
         "vulns_found": ["Careful! {count} known vulnerabilities, {exploits} with a public exploit. Patch those first."],
         "vulns_none": ["No known vulnerabilities for those versions. Nicely patched!"],
-        "cleaned": ["Squeaky clean! Deleted {files} file(s)."],
+        "geo": ["Found you! You are around {city}, {country}. See the 🌍 Map tab."],
         "scope_off": ["Scope check off: any IP works now. Only with permission 😉."],
         "scope_on": ["Scope check on: I only touch the networks on your list."],
     },
@@ -289,7 +311,7 @@ def text(lang: str, key: str, **values: object) -> str:
 def build_command(action: str, target: str, ai: str, lang: str, all_ports: bool, quick: bool,
                   latest_scan: Path | None) -> list[str] | str:
     """The nwg arguments for an action, or an error message to show instead."""
-    base = [sys.executable, "-m", "networkografo", "--no-banner"]
+    base = [sys.executable, "-m", "networkgrafo", "--no-banner"]
     if action in {"ports", "firewall"} and not target:
         return "Write an IP or hostname in Target first."
     if action == "context":
@@ -307,6 +329,8 @@ def build_command(action: str, target: str, ai: str, lang: str, all_ports: bool,
         return base + ["firewall", target]
     if action == "shodan":
         return base + ["shodan"] + ([target] if target else [])
+    if action == "geo":
+        return base + ["geo"] + target.replace(",", " ").split()
     if action == "analyze":
         if not latest_scan:
             return "There is no saved scan yet: run 'Scan a host' first."
@@ -315,8 +339,6 @@ def build_command(action: str, target: str, ai: str, lang: str, all_ports: bool,
         return base + ["vulns", target, "--ai", ai, "--lang", lang] if target else "Write an IP first."
     if action == "visibility":
         return base + ["visibility"]
-    if action == "clean":
-        return base + ["clean", "--yes"]
     if action == "doctor":
         return base + ["doctor"]
     return f"Unknown action {action}."
@@ -324,67 +346,50 @@ def build_command(action: str, target: str, ai: str, lang: str, all_ports: bool,
 
 def reaction_for(action: str) -> str:
     """What the penguin does while an action runs."""
-    return "working" if action in ("analyze", "doctor", "clean") else "scanning"
+    return {"analyze": "drinking", "doctor": "working"}.get(action, "scanning")
 
 
-def is_alert(line: str) -> bool:
-    return any(marker in line for marker in ALERT_MARKERS)
-
-
-def summarize(lines: list[str], code: int, lang: str, rng: random.Random | None = None) -> tuple[str, str]:
-    """(Tux's reaction, what Tux says) from a finished command's output."""
-    output = "".join(lines)
-    error = next((line[len("Error:"):].strip() for line in lines if line.startswith("Error:")), None)
+def summarize(summary: dict, code: int, lang: str, rng: random.Random | None = None) -> tuple[str, str]:
+    """(Tux's reaction, what Tux says) from the hidden summary a command prints when it finishes."""
+    error = summary.get("error")
     if code != 0 or error:
-        return "alert", say(lang, "error", rng, message=error or f"exit code {code}")
-    visibility = re.search(r"Visibility score: (\d+)/100 \((\w+)\)", output)
+        return "error", say(lang, "error", rng, message=error or f"exit code {code}")
+    visibility = summary.get("visibility")
     if visibility:
-        score, level = int(visibility.group(1)), visibility.group(2)
-        return ("happy" if level in ("ninja", "discreet") else "alert"), say(lang, f"vis_{level}", rng, score=score)
-    cleaned = re.search(r"Deleted (\d+) files", output)
-    if cleaned:
-        return "happy", say(lang, "cleaned", rng, files=int(cleaned.group(1)))
-    known = re.search(r"Known vulnerabilities \((\d+)\)", output)
-    if known:
-        exploits = re.search(r"(\d+) have a public exploit", output)
-        return "alert", say(lang, "vulns_found", rng, count=int(known.group(1)),
-                            exploits=int(exploits.group(1)) if exploits else 0)
-    if "No known vulnerabilities with CVSS" in output:
-        return "happy", say(lang, "vulns_none", rng)
-    critical = len(re.findall(r"│\s*CRITICAL\s*│", output))
-    high = len(re.findall(r"│\s*HIGH\s*│", output))
+        level = visibility.get("level", "visible")
+        mood = "happy" if level in ("ninja", "discreet") else "alert"
+        return mood, say(lang, f"vis_{level}", rng, score=visibility.get("score", 0))
+    vulns = summary.get("vulns")
+    if vulns and vulns.get("count"):
+        return "alert", say(lang, "vulns_found", rng, count=vulns["count"], exploits=vulns.get("exploits", 0))
+    findings = summary.get("findings") or {}
+    critical, high = findings.get("critical", 0), findings.get("high", 0)
     if critical or high:
         return "alert", say(lang, "findings", rng, critical=critical, high=high)
-    verdicts = {"Firewall confirmed": ("alert", "firewall_yes", "firewall confirmado"),
-                "Firewall likely": ("alert", "firewall_yes", "firewall probable"),
-                "Possible firewall": ("happy", "firewall_maybe", "posible firewall"),
-                "No firewall detected": ("happy", "firewall_no", "sin firewall")}
-    for verdict, (mood, key, spanish) in verdicts.items():
-        if verdict in output:
-            shown = spanish.capitalize() if lang == "es" else verdict
-            return mood, say(lang, key, rng, verdict=shown)
-    cves = len(set(re.findall(r"CVE-\d{4}-\d+", output)))
-    counted = re.search(r"│\s*(\d+)\s+CVE-", output)
-    if counted:
-        cves = max(cves, int(counted.group(1)))
-    if cves:
-        return "alert", say(lang, "cves", rng, count=cves)
-    minor = {level: len(re.findall(rf"│\s*{level}\s*│", output)) for level in ("MEDIUM", "LOW", "INFO")}
+    verdict = summary.get("firewall")
+    if verdict:
+        names = {"strong": ("Firewall confirmed", "Firewall confirmado"), "likely": ("Firewall likely",
+                                                                                    "Firewall probable"),
+                 "possible": ("Possible firewall", "Posible firewall"), "none": ("No firewall", "Sin firewall")}
+        key = {"strong": "firewall_yes", "likely": "firewall_yes", "possible": "firewall_maybe",
+               "none": "firewall_no"}[verdict]
+        english, spanish = names[verdict]
+        mood = "alert" if verdict in ("strong", "likely") else "happy"
+        return mood, say(lang, key, rng, verdict=spanish if lang == "es" else english)
+    if summary.get("cves"):
+        return "alert", say(lang, "cves", rng, count=summary["cves"])
+    if vulns is not None:
+        return "happy", say(lang, "vulns_none", rng)
+    minor = {level: findings.get(level, 0) for level in ("medium", "low", "info")}
     if sum(minor.values()):
-        return "happy", say(lang, "minor", rng, total=sum(minor.values()), medium=minor["MEDIUM"],
-                            low=minor["LOW"], info=minor["INFO"])
-    if "Network map" in output or "Interactive map" in output:
-        hosts = sum(int(n) for n in re.findall(r"^(\d+) live hosts\.", output, re.MULTILINE))
-        return "happy", say(lang, "map", rng, hosts=hosts)
+        return "happy", say(lang, "minor", rng, total=sum(minor.values()), medium=minor["medium"], low=minor["low"],
+                            info=minor["info"])
+    geo = summary.get("geo")
+    if geo:
+        return "happy", say(lang, "geo", rng, city=geo.get("city") or "?", country=geo.get("country") or "?")
+    if "map_hosts" in summary:
+        return "happy", say(lang, "map", rng, hosts=summary["map_hosts"])
     return "happy", say(lang, "done", rng)
-
-
-def mascot_path() -> Path | None:
-    for folder in (PROJECT_ROOT / "assets", Path.cwd() / "assets"):
-        for name in MASCOT_NAMES:
-            if (folder / name).is_file():
-                return folder / name
-    return None
 
 
 def _latest(folder: Path, pattern: str, since: float = 0) -> Path | None:
@@ -392,15 +397,19 @@ def _latest(folder: Path, pattern: str, since: float = 0) -> Path | None:
     return max(files, key=lambda p: p.stat().st_mtime) if files else None
 
 
-def _last_visibility() -> tuple[int | None, str | None]:
+def _last_visibility() -> dict | None:
+    """The last saved visibility measurement, in the same shape as the command's summary."""
     latest = _latest(OUTPUT_DIR, "visibility-*.json")
     if not latest:
-        return None, None
+        return None
     try:
         data = json.loads(latest.read_text(encoding="utf-8"))
-        return int(data["score"]), str(data["level"])
+        facts = data.get("facts", {})
+        return {"score": int(data["score"]), "level": str(data["level"]), "vpn": facts.get("vpn_interfaces", []),
+                "proxy": facts.get("proxies", {}), "firewall": facts.get("firewall_enabled"),
+                "dns": facts.get("dns_servers", [])[:1]}
     except (OSError, ValueError, KeyError, TypeError):
-        return None, None
+        return None
 
 
 def write_scope(allowed: list[str], excluded: list[str], path: Path = SCOPE_FILE) -> None:
@@ -411,7 +420,7 @@ def write_scope(allowed: list[str], excluded: list[str], path: Path = SCOPE_FILE
         pass
     quote = lambda items: ", ".join(f'"{item}"' for item in items)  # noqa: E731
     path.write_text(
-        "# Networkografo only touches the networks listed here. Edited from the GUI.\n"
+        "# Networkgrafo only touches the networks listed here. Edited from the GUI.\n"
         f'name = "{name}"\nallowed = [{quote(allowed)}]\nexcluded = [{quote(excluded)}]\n',
         encoding="utf-8",
     )
@@ -434,30 +443,28 @@ def parse_networks(raw: str) -> tuple[list[str], str | None]:
 
 
 class Penguin:
-    """Tux: one animation per reaction, loaded from assets/tux/<reaction>.gif."""
+    """Tux: original pixel art (tux_sprite.py), one animation per reaction."""
 
     def __init__(self, root: tk.Tk, parent: tk.Widget) -> None:
         self.root = root
         self.animations: dict[str, tuple[list[tk.PhotoImage], list[int]]] = {}
-        folder = next((d for d in PENGUIN_DIRS if (d / "idle.gif").is_file()), None)
-        timing = {}
-        if folder and (folder / "timing.json").is_file():
-            try:
-                timing = json.loads((folder / "timing.json").read_text(encoding="utf-8"))
-            except ValueError:
-                timing = {}
         for reaction in REACTIONS:
-            if folder and (folder / f"{reaction}.gif").is_file():
-                frames = _load_frames(folder / f"{reaction}.gif")
-                if frames:
-                    delays = timing.get(reaction) or [90] * len(frames)
-                    self.animations[reaction] = (frames, [max(30, int(d)) for d in delays])
+            images, delays = [], []
+            for rows, delay in tux_sprite.frames(reaction):
+                image = tk.PhotoImage(width=len(rows[0]) * TUX_SCALE, height=len(rows) * TUX_SCALE)
+                image.put(tux_sprite.photo_rows(rows, TUX_SCALE, BG))
+                images.append(image)
+                delays.append(delay)
+            self.animations[reaction] = (images, delays)
         self.label = tk.Label(parent, bg=BG)
         self.current, self.index, self.job, self.back_to_idle = "", 0, None, None
 
-    @property
-    def available(self) -> bool:
-        return "idle" in self.animations
+    def icon(self) -> tk.PhotoImage:
+        """A small Tux for the window icon."""
+        rows = tux_sprite.draw(tux_sprite.BASE)
+        image = tk.PhotoImage(width=len(rows[0]), height=len(rows))
+        image.put(tux_sprite.photo_rows(rows, 1, BG))
+        return image
 
     def set(self, reaction: str, seconds: float | None = None) -> None:
         if reaction not in self.animations:
@@ -475,6 +482,9 @@ class Penguin:
         self._tick()
 
     def _tick(self) -> None:
+        if not self.label.winfo_exists():   # the window was rebuilt (language change)
+            self.job = None
+            return
         frames, delays = self.animations[self.current]
         self.label.configure(image=frames[self.index])
         if len(frames) > 1:
@@ -483,16 +493,6 @@ class Penguin:
             self.job = self.root.after(delay, self._tick)
         else:
             self.job = None
-
-
-def _load_frames(path: Path) -> list[tk.PhotoImage]:
-    frames, index = [], 0
-    while True:
-        try:
-            frames.append(tk.PhotoImage(file=str(path), format=f"gif -index {index}"))
-        except tk.TclError:
-            return frames
-        index += 1
 
 
 # --- The window -------------------------------------------------------------------
@@ -508,8 +508,8 @@ class App:
         self.started = 0.0
         self.action = "context"
         self.penguin: Penguin | None = None
-        self.fallback_frames: list[tk.PhotoImage] = []
-        root.title(f"Networkografo v{__version__}")
+        self.icon_image: tk.PhotoImage | None = None
+        root.title(f"Networkgrafo v{__version__}")
         root.configure(bg=BG)
         root.geometry("1320x840")
         root.minsize(1120, 700)
@@ -557,7 +557,7 @@ class App:
         tk.Label(brand, text="N W G", font=(MONO, 26, "bold"), fg=ACCENT, bg=BG).pack(side="left")
         words = tk.Frame(brand, bg=BG)
         words.pack(side="left", padx=14)
-        tk.Label(words, text="N E T W O R K O G R A F O", font=(MONO, 12, "bold"), fg=CYAN, bg=BG).pack(anchor="w")
+        tk.Label(words, text="N E T W O R K G R A F O", font=(MONO, 12, "bold"), fg=CYAN, bg=BG).pack(anchor="w")
         tk.Label(words, text=self.t("subtitle"), font=(MONO, 9, "italic"), fg=DIM, bg=BG).pack(anchor="w")
         tk.Label(words, text=self.t("authorized"), font=(MONO, 9, "bold"), fg=RED, bg=BG).pack(anchor="w")
 
@@ -643,14 +643,41 @@ class App:
         self.stop_button.configure(state="disabled")
         self.stop_button.pack(side="left", padx=10)
 
-        console_head = tk.Frame(middle, bg=BG)
-        console_head.pack(fill="x", pady=(12, 2))
-        tk.Label(console_head, text=self.t("console"), font=(MONO, 9, "bold"), fg=DIM, bg=BG).pack(side="left")
-        self._button(console_head, self.t("clear"), self.clear, fg=DIM).pack(side="right")
-        self.output = scrolledtext.ScrolledText(middle, font=(MONO, 10), fg=FG, bg="#020503", relief="flat",
+        head = tk.Frame(middle, bg=BG)
+        head.pack(fill="x", pady=(12, 4))
+        self.tab_buttons: dict[str, tk.Button] = {}
+        for key in ("out", "topo", "geo"):
+            button = tk.Button(head, text=self.t(f"tab.{key}"), font=(MONO, 9, "bold"), relief="flat", padx=14,
+                               pady=4, cursor="hand2", command=lambda k=key: self.show_tab(k))
+            button.pack(side="left", padx=(0, 4))
+            self.tab_buttons[key] = button
+        self.tools: dict[str, tk.Frame] = {key: tk.Frame(head, bg=BG) for key in ("out", "topo", "geo")}
+        self._button(self.tools["out"], self.t("clear"), self.clear, fg=DIM).pack(side="right")
+        self._button(self.tools["topo"], self.t("png"), self._export_topology, fg=FG).pack(side="right", padx=2)
+        self._button(self.tools["topo"], self.t("fit"), lambda: self.topology.fit(), fg=FG).pack(side="right", padx=2)
+        self._button(self.tools["geo"], self.t("fit"), lambda: self.geo.fit(), fg=FG).pack(side="right", padx=2)
+        self._button(self.tools["geo"], "−", lambda: self.geo.zoom_by(-1), fg=FG).pack(side="right", padx=2)
+        self._button(self.tools["geo"], "+", lambda: self.geo.zoom_by(1), fg=FG).pack(side="right", padx=2)
+        self.history_boxes: dict[str, ttk.Combobox] = {}
+        self.history_files: dict[str, list[Path]] = {"topo": [], "geo": []}
+        for key in ("topo", "geo"):
+            box = ttk.Combobox(self.tools[key], state="readonly", width=42, font=(MONO, 9))
+            box.set(self.t("history"))
+            box.bind("<<ComboboxSelected>>", lambda _e, k=key: self._pick_history(k))
+            box.pack(side="right", padx=(0, 8))
+            self.history_boxes[key] = box
+
+        body = tk.Frame(middle, bg=BG)
+        body.pack(fill="both", expand=True)
+        self.output = scrolledtext.ScrolledText(body, font=(MONO, 10), fg=FG, bg="#020503", relief="flat",
                                                 wrap="none", insertbackground=ACCENT,
                                                 highlightbackground="#123d28", highlightthickness=1)
-        self.output.pack(fill="both", expand=True)
+        self.topology = TopologyView(body)
+        self.geo = GeoView(body)
+        self.tab_help = tk.Label(middle, font=(MONO, 9), fg=DIM, bg=BG, anchor="w")
+        self.tab_views = {"out": self.output, "topo": self.topology.canvas, "geo": self.geo.canvas}
+        self.tab = ""
+        self.show_tab("out")
         self.output.tag_configure("cmd", foreground=CYAN)
         self.output.tag_configure("bad", foreground=RED)
         self.output.tag_configure("good", foreground=ACCENT)
@@ -672,14 +699,13 @@ class App:
 
         holder = tk.Frame(column, bg=BG)
         holder.pack()
-        penguin = Penguin(self.root, holder)
-        if penguin.available:
-            self.penguin = penguin
-            penguin.label.pack()
-            tk.Label(holder, text=self.t("tux"), font=(MONO, 10, "bold"), fg=ACCENT, bg=BG).pack()
-            penguin.set("idle")
-        else:
-            self._fallback_art(holder)
+        self.penguin = Penguin(self.root, holder)
+        self.penguin.label.pack()
+        tk.Label(holder, text=self.t("tux"), font=(MONO, 10, "bold"), fg=ACCENT, bg=BG).pack()
+        self.penguin.set("idle")
+        if self.icon_image is None:
+            self.icon_image = self.penguin.icon()
+            self.root.iconphoto(True, self.icon_image)
 
         card = tk.Frame(column, bg=PANEL, highlightbackground="#123d28", highlightthickness=1)
         card.pack(fill="x", pady=(10, 0))
@@ -690,36 +716,24 @@ class App:
         self.vis_value = tk.Label(row, font=(MONO, 18, "bold"), fg=DIM, bg=PANEL)
         self.vis_value.pack(side="left")
         self._button(row, self.t("vis.measure"), lambda: self.run("visibility"), fg=CYAN).pack(side="right")
-        self._show_visibility(*_last_visibility())
+        self.vis_lines = {}
+        for key in ("vpn", "proxy", "fw", "dns"):
+            label = tk.Label(card, font=(TEXT, 10), fg=FG, bg=PANEL, anchor="w", justify="left", wraplength=270)
+            label.pack(fill="x", padx=10, pady=(0, 2))
+            self.vis_lines[key] = label
+        tk.Frame(card, bg=PANEL, height=6).pack()
+        self._show_visibility(_last_visibility())
 
         results = tk.Frame(column, bg=BG)
         results.pack(fill="x", side="bottom", pady=(10, 0))
-        self.open_map = self._button(results, self.t("open_map"), lambda: self._open("map-*.html"), fg=CYAN)
+        self.open_topo = self._button(results, self.t("open_topo"), lambda: self.show_tab("topo"), fg=CYAN)
+        self.open_geo = self._button(results, self.t("open_geo"), lambda: self.show_tab("geo"), fg=CYAN)
         self.open_report = self._button(results, self.t("open_report"), lambda: self._open("report-*.md"), fg=CYAN)
         self.open_folder = self._button(results, self.t("open_folder"), self._open_folder, fg=CYAN)
-        self.clean_button = self._button(results, self.t("clean_button"), self.clean_history, fg=YELLOW)
-        for button in (self.open_map, self.open_report, self.open_folder, self.clean_button):
-            button.pack(fill="x", pady=2)
+        for index, button in enumerate((self.open_topo, self.open_geo, self.open_report, self.open_folder)):
+            button.grid(row=index // 2, column=index % 2, sticky="ew", padx=2, pady=2)
+        results.columnconfigure((0, 1), weight=1, uniform="results")
         self._refresh_result_buttons()
-
-    def _fallback_art(self, parent: tk.Frame) -> None:
-        path = mascot_path()
-        if path:
-            self.fallback_frames = _load_frames(path)
-            if self.fallback_frames:
-                tk.Label(parent, image=self.fallback_frames[0], bg=BG).pack()
-                return
-        canvas = tk.Canvas(parent, width=240, height=170, bg=BG, highlightthickness=0)
-        canvas.pack()
-        canvas.create_oval(30, 30, 140, 140, outline=ACCENT, width=2)
-        for dy in (-33, 0, 33):
-            canvas.create_line(36, 85 + dy, 134, 85 + dy, fill=DIM)
-        canvas.create_oval(62, 30, 108, 140, outline=DIM)
-        canvas.create_oval(100, 22, 200, 122, outline=CYAN, width=4, fill=PANEL)
-        canvas.create_line(108, 72, 192, 72, fill=CYAN)
-        canvas.create_line(150, 30, 150, 114, fill=CYAN)
-        canvas.create_text(150, 72, text="(@)", fill=RED, font=(MONO, 10, "bold"))
-        canvas.create_line(188, 112, 232, 160, fill=YELLOW, width=9)
 
     def _button(self, parent: tk.Widget, label: str, command, fg: str = FG) -> tk.Button:
         return tk.Button(parent, text=label, font=(TEXT, 10), fg=fg, bg=PANEL, activebackground=CARD,
@@ -766,35 +780,39 @@ class App:
         if self.process:
             return
         key = action or self.action
-        _, _, needs, _ = next(a for a in ACTIONS + HIDDEN_ACTIONS if a[0] == key)
+        _, _, needs, _ = next(a for a in ACTIONS if a[0] == key)
         target = self.target.get().strip() if needs != "none" else ""
         if needs in ("host", "network") and not target:
-            self.say(self.tux("need_target", example=self.t(f"{key}.example")), "alert", 4)
+            self.say(self.tux("need_target", example=self.t(f"{key}.example")), "judging", 5)
             self.target.focus_set()
             return
         ai = self.ai_labels.get(self.ai.get(), "auto")
         latest = _latest(OUTPUT_DIR, "ports-*.json")
         if key == "analyze" and not latest:
-            self.say(self.tux("no_scan"), "alert", 4)
+            self.say(self.tux("no_scan"), "judging", 5)
             return
         if ai == "claude" and key in ("ports", "analyze") and not messagebox.askyesno("Claude", self.t("claude.ask")):
             return
         command = build_command(key, target, ai, self.lang, self.all_ports.get(), self.quick.get(), latest)
         if isinstance(command, str):
-            self.say(command, "alert", 4)
+            self.say(command, "judging", 5)
             return
         if ai == "claude" and key in ("ports", "analyze"):
             command.append("--yes")
         if target:
             self._remember(target)
 
+        self.show_tab("out")
+        self.output.update_idletasks()
         self.output_lines = []
+        self.summary = {}
         self.started = time.time()
         self._write("\n$ nwg " + " ".join(command[4:]) + "\n", "cmd")
         self._busy(True)
         self.say(self.tux("running", what=self.t(f"{key}.title") + (f" → {target}" if target else "")),
                  reaction_for(key))
-        env = {**os.environ, "COLUMNS": "130", "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"}
+        env = {**os.environ, "COLUMNS": str(self._output_columns()), "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8",
+               "NWG_SUMMARY": "1"}
         flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace",
@@ -878,17 +896,46 @@ class App:
         self.build()
         self.say(self.tux(message), "alert" if message == "scope_off" else "happy", 5)
 
-    def clean_history(self) -> None:
-        if self.process or not messagebox.askyesno(self.t("clean.title"), self.t("clean.ask")):
-            return
-        self.run("clean")
+    def _output_columns(self) -> int:
+        """How many characters fit in the output panel, so tables are drawn to its real width."""
+        self.root.update_idletasks()
+        char_width = tkfont.Font(font=self.output.cget("font")).measure("0") or 8
+        return max(80, int(self.output.winfo_width() / char_width) - 3)
 
-    def _show_visibility(self, score: int | None, level: str | None) -> None:
-        if score is None or level is None:
-            self.vis_value.configure(text=self.t("vis.none"), fg=DIM, font=(MONO, 11))
+    def _hidden(self, payload: str) -> None:
+        """A ##NWG line: a stage change (the AI starts) or the final summary of the command."""
+        try:
+            data = json.loads(payload)
+        except ValueError:
             return
+        if data.get("stage") == "ai":
+            self.say(self.tux("ai"), "drinking")
+        else:
+            self.summary = data
+
+    def _show_visibility(self, data: dict | None) -> None:
+        """Score, level and what protects you: VPN, proxy, firewall and DNS."""
+        if not data or data.get("score") is None:
+            self.vis_value.configure(text=self.t("vis.none"), fg=DIM, font=(MONO, 11))
+            for label in self.vis_lines.values():
+                label.configure(text="")
+            return
+        level = data.get("level", "visible")
         color = {"ninja": ACCENT, "discreet": ACCENT, "visible": YELLOW, "exposed": RED}.get(level, FG)
-        self.vis_value.configure(text=f"{score}/100 · {self.t('vis.' + level)}", fg=color, font=(MONO, 14, "bold"))
+        self.vis_value.configure(text=f"{data['score']}/100 · {self.t('vis.' + level)}", fg=color,
+                                 font=(MONO, 14, "bold"))
+        vpn = ", ".join(data.get("vpn") or []) or self.t("vis.no_vpn")
+        proxies = data.get("proxy") or {}
+        proxy = ", ".join(sorted(set(proxies.values()))) if proxies else self.t("vis.no_proxy")
+        firewall = data.get("firewall")
+        fw_text = self.t("vis.fw_on") if firewall else self.t("vis.fw_off") if firewall is False else "?"
+        dns = ", ".join(data.get("dns") or []) or "-"
+        values = {"vpn": (vpn, ACCENT if data.get("vpn") else YELLOW),
+                  "proxy": (proxy, ACCENT if proxies else DIM),
+                  "fw": (fw_text, ACCENT if firewall else RED if firewall is False else DIM),
+                  "dns": (dns, FG)}
+        for key, (value, value_color) in values.items():
+            self.vis_lines[key].configure(text=f"{self.t('vis.' + key)}: {value}", fg=value_color)
 
     def scope_networks(self) -> list[str]:
         try:
@@ -913,14 +960,78 @@ class App:
         if latest:
             webbrowser.open(latest.resolve().as_uri())
         else:
-            self.say(self.t("nothing_to_open"), "alert", 3)
+            self.say(self.t("nothing_to_open"), "judging", 3)
+
+    def show_tab(self, key: str) -> None:
+        if key == self.tab:
+            return
+        for name, view in self.tab_views.items():
+            view.pack_forget()
+            self.tools[name].pack_forget()
+        self.tab_views[key].pack(fill="both", expand=True)
+        self.tools[key].pack(side="right")
+        for name, button in self.tab_buttons.items():
+            on = name == key
+            new = button.cget("text").endswith("●")
+            button.configure(fg=BG if on else YELLOW if new else DIM, bg=ACCENT if on else PANEL,
+                             activebackground=CYAN if on else CARD)
+        self.tab_help.pack_forget()
+        if key != "out":
+            self.tab_help.configure(text=self.t(f"{key}.help"))
+            self.tab_help.pack(fill="x", pady=(4, 0))
+        self.tab = key
+        self.tab_buttons[key].configure(text=self.t(f"tab.{key}"))      # seen: no more "new" dot
+        if key in self.history_boxes:
+            self._refresh_history(key)
+            view = self.topology if key == "topo" else self.geo
+            self.root.after(50, view.fit)
+
+    def _refresh_history(self, key: str) -> None:
+        pattern, describe = (MAP_FILES, describe_topology) if key == "topo" else (GEO_FILES, describe_geo)
+        items = history(OUTPUT_DIR, pattern, describe)
+        self.history_files[key] = [path for _, path in items]
+        box = self.history_boxes[key]
+        box.configure(values=[label for label, _ in items] or [self.t("history.none")])
+
+    def _pick_history(self, key: str) -> None:
+        index = self.history_boxes[key].current()
+        if 0 <= index < len(self.history_files[key]):
+            self._load_result(key, self.history_files[key][index])
+
+    def _load_result(self, key: str, path: Path | None) -> None:
+        if key == "topo":
+            scans = sorted(OUTPUT_DIR.glob("map-scan-*.json"), key=lambda p: p.stat().st_mtime) \
+                if OUTPUT_DIR.is_dir() else []
+            self.topology.load(path, scans)
+        else:
+            self.geo.load(path)
+
+    def _new_result(self, key: str) -> None:
+        """A command just made a new topology or world map: load it and mark its tab until you look."""
+        self._refresh_history(key)
+        if not self.history_files[key]:
+            return
+        self._load_result(key, self.history_files[key][0])
+        self.history_boxes[key].current(0)
+        if self.tab != key:
+            self.tab_buttons[key].configure(text=self.t(f"tab.{key}") + "  ●", fg=YELLOW)
+
+    def _export_topology(self) -> None:
+        if not self.topology.topo:
+            self.say(self.t("nothing_to_open"), "judging", 3)
+            return
+        OUTPUT_DIR.mkdir(exist_ok=True)
+        path = OUTPUT_DIR / f"topology-{time.strftime('%Y%m%dT%H%M%S')}.png"
+        if self.topology.export_png(path):
+            self.say(self.t("png_saved", path=path), "happy", 5)
 
     def _open_folder(self) -> None:
         OUTPUT_DIR.mkdir(exist_ok=True)
         webbrowser.open(OUTPUT_DIR.resolve().as_uri())
 
     def _refresh_result_buttons(self) -> None:
-        self.open_map.configure(state="normal" if _latest(OUTPUT_DIR, "map-*.html") else "disabled")
+        self.open_topo.configure(state="normal" if _latest(OUTPUT_DIR, MAP_FILES) else "disabled")
+        self.open_geo.configure(state="normal" if _latest(OUTPUT_DIR, GEO_FILES) else "disabled")
         self.open_report.configure(state="normal" if _latest(OUTPUT_DIR, "report-*.md") else "disabled")
 
     def _read(self) -> None:
@@ -938,9 +1049,10 @@ class App:
                 if line is None:
                     self._finished()
                 else:
+                    if line.startswith("##NWG "):
+                        self._hidden(line[6:])
+                        continue
                     self.output_lines.append(line)
-                    if self.penguin and "Analyzing with" in line:
-                        self.penguin.set("working")
                     self._write(line, "bad" if line.startswith("Error:") else None)
         except queue.Empty:
             pass
@@ -956,10 +1068,13 @@ class App:
             self._write("\n[stopped]\n", "bad")
             self.say(self.tux("stopped"), "idle")
             return
-        mood, message = summarize(self.output_lines, code, self.lang)
-        measured = re.search(r"Visibility score: (\d+)/100 \((\w+)\)", "".join(self.output_lines))
-        if measured:
-            self._show_visibility(int(measured.group(1)), measured.group(2))
+        mood, message = summarize(self.summary, code, self.lang)
+        if self.summary.get("visibility"):
+            self._show_visibility(self.summary["visibility"])
+        if code == 0 and "map_hosts" in self.summary:
+            self._new_result("topo")
+        if code == 0 and self.summary.get("geo"):
+            self._new_result("geo")
         self._write("\n✔ done\n" if code == 0 else f"\n✖ exit code {code}\n", "good" if code == 0 else "bad")
         self.say(message, mood, 8)
 

@@ -17,10 +17,11 @@ import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from networkgrafo.core.i18n import tr
 
 INTERNETDB_URL = "https://internetdb.shodan.io/{ip}"
 SHODAN_HOST_URL = "https://api.shodan.io/shodan/host/{ip}?{query}"
-USER_AGENT = "networkografo"
+USER_AGENT = "networkgrafo"
 
 
 class ShodanError(Exception):
@@ -80,7 +81,8 @@ def api_key() -> str | None:
 
 def lookup(ip: str, key: str | None = None, timeout: float = 15) -> Exposure:
     if not is_public(ip):
-        raise ShodanError(f"{ip} is not a public IP: Shodan only knows internet-facing addresses.")
+        raise ShodanError(tr("{ip} is not a public IP: Shodan only knows internet-facing addresses.",
+                              "{ip} no es una IP pública: Shodan solo conoce direcciones de internet.", ip=ip))
     key = key or api_key()
     return _lookup_api(ip, key, timeout) if key else _lookup_internetdb(ip, timeout)
 
@@ -97,10 +99,12 @@ def _get(url: str, timeout: float) -> dict | None:
         if error.code == 401:
             raise ShodanError("Shodan rejected the API key (SHODAN_API_KEY).") from error
         if error.code == 429:
-            raise ShodanError("Shodan rate limit reached: wait a moment and try again.") from error
+            raise ShodanError(tr("Shodan rate limit reached: wait a moment and try again.",
+                                  "Shodan alcanzó su límite: espera un momento y vuelve a intentar.")) from error
         raise ShodanError(f"Shodan answered HTTP {error.code}.") from error
     except (urllib.error.URLError, TimeoutError) as error:
-        raise ShodanError("Could not reach Shodan. Check your internet connection or proxy.") from error
+        raise ShodanError(tr("Could not reach Shodan. Check your internet connection or proxy.",
+                              "No se pudo conectar con Shodan. Revisa tu internet o tu proxy.")) from error
     except ValueError as error:
         raise ShodanError("Shodan returned something that is not JSON.") from error
 

@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from networkografo.core import settings
-from networkografo.ui.gui import build_command
+from networkgrafo.core import settings
+from networkgrafo.ui.gui import build_command
 
 
 def test_gui_commands():
@@ -28,31 +28,32 @@ def test_settings_round_trip(tmp_path):
 
 
 def test_summary_for_the_penguin():
-    from networkografo.ui.gui import SAY, summarize
+    from networkgrafo.ui.gui import SAY, summarize
 
-    serious = ["│ CRITICAL │ 10.0.0.5 │\n", "│ HIGH     │ 10.0.0.5 │\n", "│ INFO     │ 10.0.0.5 │\n"]
-    mood, message = summarize(serious, 0, "es")
+    mood, message = summarize({"findings": {"critical": 1, "high": 1, "info": 1}}, 0, "es")
     assert mood == "alert" and "1 crítico(s) y 1 alto(s)" in message
-    mood, message = summarize(["│ LOW      │ x │\n", "│ INFO     │ y │\n"], 0, "en")
+    mood, message = summarize({"findings": {"low": 1, "info": 1}}, 0, "en")
     assert mood == "happy" and "2 minor finding(s)" in message
-    assert summarize(["Error: 8.8.8.8 is outside the authorized scope 'lab'.\n"], 1, "en")[0] == "alert"
-    mood, message = summarize(["│ Firewall confirmed │\n"], 0, "es")
+    assert summarize({"error": "8.8.8.8 is outside the authorized scope 'lab'."}, 1, "en")[0] == "error"
+    mood, message = summarize({"firewall": "strong"}, 0, "es")
     assert mood == "alert" and "Firewall confirmado" in message
     assert any(message.startswith(line.split("{")[0]) for line in SAY["es"]["firewall_yes"])
-    mood, message = summarize(["│ 45.33.32.156 │ 22 │ 138 CVE-2006-20001, CVE-2007-4723 │\n"], 0, "en")
+    assert summarize({"firewall": "none"}, 0, "en")[0] == "happy"
+    mood, message = summarize({"cves": 138}, 0, "en")
     assert mood == "alert" and "138" in message
-    assert "5 devices" in summarize(["── Network map ──\n", "3 live hosts.\n", "2 live hosts.\n"], 0, "en")[1]
+    assert "5 devices" in summarize({"map_hosts": 5}, 0, "en")[1]
+    assert summarize({}, 0, "en")[0] == "happy"
 
 
 def test_tux_has_every_line_in_both_languages():
-    from networkografo.ui.gui import SAY
+    from networkgrafo.ui.gui import SAY
 
     assert set(SAY["es"]) == set(SAY["en"])
 
 
 def test_scope_editor_helpers(tmp_path):
-    from networkografo.ui.gui import parse_networks, write_scope
-    from networkografo.core.scope import load_scope
+    from networkgrafo.ui.gui import parse_networks, write_scope
+    from networkgrafo.core.scope import load_scope
 
     networks, bad = parse_networks("192.168.1.0/24\n\n10.0.0.5, 10.0.0.0/8\n")
     assert networks == ["192.168.1.0/24", "10.0.0.5/32", "10.0.0.0/8"] and bad is None

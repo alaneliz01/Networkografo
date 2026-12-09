@@ -1,4 +1,4 @@
-"""Results on disk and the audit log (evidence of what Networkografo ran and when)."""
+"""Results on disk and the audit log (evidence of what Networkgrafo ran and when)."""
 
 from __future__ import annotations
 

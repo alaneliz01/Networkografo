@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Networkografo installer for Linux (Kali, Debian, Ubuntu) and macOS.
+# Networkgrafo installer for Linux (Kali, Debian, Ubuntu) and macOS.
 # Run it from the project folder:   bash install.sh
 # Add --yes to accept every optional step (Nmap, Ollama and its model).
 
@@ -38,12 +38,12 @@ if [ -z "$PYTHON" ]; then
 fi
 echo "Using $PYTHON ($("$PYTHON" --version))"
 
-# 2. Virtual environment and Networkografo
-step "Creating the virtual environment (.venv) and installing Networkografo"
+# 2. Virtual environment and Networkgrafo
+step "Creating the virtual environment (.venv) and installing Networkgrafo"
 [ -x .venv/bin/python ] || "$PYTHON" -m venv .venv
 .venv/bin/python -m pip install --quiet --upgrade pip
 .venv/bin/python -m pip install --quiet -e .
-echo "Networkografo installed."
+echo "Networkgrafo installed."
 
 # 2b. tkinter for the GUI (nwg gui)
 if ! .venv/bin/python -c "import tkinter" 2>/dev/null; then

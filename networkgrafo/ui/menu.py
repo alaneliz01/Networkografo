@@ -8,10 +8,10 @@ import typer
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
-from networkografo.ui import cli
+from networkgrafo.ui import cli
 
-from networkografo.core import settings
-from networkografo.core.scope import ScopeError, load_scope
+from networkgrafo.core import settings
+from networkgrafo.core.scope import ScopeError, load_scope
 
 OPTIONS = [
     ("1", "🌍", "Where am I?", "IP, gateway, DNS, public IP and NAT", "nwg context"),
@@ -25,7 +25,7 @@ OPTIONS = [
     ("9", "🩺", "Check my setup", "Nmap, Ollama, Claude, Shodan, scope", "nwg doctor"),
     ("V", "🐞", "Find vulnerabilities", "known CVEs and exploits + changes since last time", "nwg vulns <ip>"),
     ("I", "👁️", "How visible am I?", "VPN, proxy, firewall, exposure score", "nwg visibility"),
-    ("C", "🧹", "Clean history", "delete saved results (keeps the audit log)", "nwg clean"),
+    ("G", "📍", "Where is it?", "you and public IPs on a world map", "nwg geo [ip]"),
     ("L", "🌐", "AI language", "español / English", "nwg settings --lang"),
     ("S", "🔒", "Scope check on/off", "off = any target (logged)", "nwg settings --scope-check"),
     ("0", "🚪", "Exit", "", ""),
@@ -35,7 +35,7 @@ OPTIONS = [
 def run_menu() -> None:
     while True:
         _show()
-        choice = Prompt.ask("[bold bright_green]nwg[/] [dim]>[/]", choices=[o[0] for o in OPTIONS] + ["l", "s", "v", "i", "c"], show_choices=False)
+        choice = Prompt.ask("[bold bright_green]nwg[/] [dim]>[/]", choices=[o[0] for o in OPTIONS] + ["l", "s", "v", "i", "g"], show_choices=False)
         if choice == "0":
             cli.console.print("[dim]Bye. Stay authorized.[/]")
             return
@@ -113,8 +113,11 @@ def _run(choice: str) -> None:
                           lang=None, yes=False, output=cli.DEFAULT_OUTPUT)
     elif choice.upper() == "I":
         cli.visibility_command(offline=False, output=cli.DEFAULT_OUTPUT)
-    elif choice.upper() == "C":
-        cli.clean(older_than=None, include_log=False, yes=False, output=cli.DEFAULT_OUTPUT)
+    elif choice.upper() == "G":
+        wanted = Prompt.ask("Public IPs or domains (Enter = you and the public IPs in your results)", default="",
+                            show_default=False)
+        cli.geo_command(targets=wanted.replace(",", " ").split() or None, no_route=False,
+                        output=cli.DEFAULT_OUTPUT)
     elif choice.upper() == "S":
         if settings.scope_enforced():
             cli.console.print("[yellow]With the scope check off, any target is accepted and every run is logged. "

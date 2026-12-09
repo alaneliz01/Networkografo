@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from networkografo.recon import shodan
-from networkografo.ui.gui import build_command, is_alert, reaction_for
-from networkografo.analysis.rules import analyze_scan
+from networkgrafo.recon import shodan
+from networkgrafo.ui.gui import build_command, reaction_for
+from networkgrafo.analysis.rules import analyze_scan
 
 
 def test_only_public_ips(monkeypatch):
@@ -65,8 +65,5 @@ def test_public_ips_from_results(tmp_path):
 
 def test_gui_penguin_reactions():
     assert reaction_for("map") == "scanning"
-    assert reaction_for("analyze") == "working"
-    assert is_alert("│ CRITICAL │ 10.0.0.5")
-    assert is_alert("138 CVE-2006-20001")
-    assert not is_alert("│ INFO     │ SSH exposed")
+    assert reaction_for("analyze") == "drinking"
     assert build_command("shodan", "", "off", "es", False, False, None)[-1] == "shodan"

@@ -1,7 +1,7 @@
-from networkografo.recon.context import NetworkContext
-from networkografo.analysis.roles import identify
-from networkografo.reports.topology import NetworkView, build_topology, render_html, render_mermaid
-from networkografo.recon.trace import TraceHop, build_result
+from networkgrafo.recon.context import NetworkContext
+from networkgrafo.analysis.roles import identify
+from networkgrafo.reports.topology import NetworkView, build_topology, render_html, render_mermaid
+from networkgrafo.recon.trace import TraceHop, build_result
 
 
 def host(address, vendor="", os="", os_type="", ports=(), names=()):
@@ -50,3 +50,19 @@ def test_renderers():
     assert "flowchart TD" in render_mermaid(topo)
     page = render_html(topo)
     assert page.startswith("<!DOCTYPE html>") and "192.168.1.10" in page and "<svg" in page
+
+
+def test_internet_loopback_and_single_ip_targets():
+    """What a real run with scanme.nmap.org and 127.0.0.1 in the scope must look like."""
+    loopback = [{"address": "127.0.0.1", "state": "up", "ports": [
+        {"port": 135, "protocol": "tcp", "state": "open", "service": "msrpc"}]}]
+    topo = build_topology(CTX, [NetworkView("45.33.32.156/32", []), NetworkView("127.0.0.1/32", loopback),
+                                NetworkView("192.168.1.30/32", [{"address": "192.168.1.30", "state": "up"}])])
+    edges = set(map(tuple, topo.edges))
+    assert ("internet", "host-45.33.32.156") in edges                 # an internet host hangs from Internet
+    assert "on the internet" in topo.nodes["host-45.33.32.156"].detail
+    assert "no answer" in topo.nodes["host-45.33.32.156"].detail
+    assert not any(node_id.startswith("net-") for node_id in topo.nodes)   # one IP is never a "segment"
+    assert "host-127.0.0.1" not in topo.nodes                           # loopback is this machine
+    assert "loopback" in topo.nodes["me"].detail
+    assert ("gw-192.168.1.1", "host-192.168.1.30") in edges           # a LAN host hangs from the gateway

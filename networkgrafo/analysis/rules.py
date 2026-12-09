@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 
+from networkgrafo.core.i18n import lang, severity, tr
+
 SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
 
@@ -140,6 +142,75 @@ RULES: tuple[Rule, ...] = (
 )
 
 
+# Spanish text for each rule: id -> (title, why it matters, fix)
+SPANISH = {
+    "vsftpd-backdoor": ("Puerta trasera de vsftpd 2.3.4 (CVE-2011-2523)",
+                        "Esta versión salió con una puerta trasera que abre una consola de root en el puerto 6200.",
+                        "Reemplaza vsftpd 2.3.4 por una versión actual de una fuente confiable."),
+    "unrealircd-backdoor": ("Puerta trasera de UnrealIRCd 3.2.8.1 (CVE-2010-2075)",
+                            "Esta versión trae una puerta trasera que ejecuta comandos de cualquiera que se conecte.",
+                            "Quítalo o actualiza UnrealIRCd, y revisa si el equipo fue comprometido."),
+    "samba-usermap": ("Samba 3.0.20 a 3.0.25: username map script (CVE-2007-2447)",
+                      "Un nombre de usuario manipulado ejecuta comandos en el servidor sin autenticarse.",
+                      "Actualiza Samba a una versión con soporte."),
+    "distcc": ("distccd expuesto (CVE-2004-2687)",
+               "distcc ejecuta compilaciones desde la red y se puede abusar para correr comandos.",
+               "Desactiva distccd o limítalo a equipos de compilación confiables con --allow."),
+    "bindshell": ("Consola escuchando en la red",
+                  "Un puerto responde con una consola de comandos: quien se conecte controla el equipo.",
+                  "Trátalo como un compromiso: encuentra y elimina ese proceso."),
+    "r-services": ("Servicios r antiguos (rexec, rlogin, rsh)",
+                   "Autentican por confianza o mandan credenciales sin cifrar.",
+                   "Desactívalos y usa SSH."),
+    "telnet": ("Telnet expuesto", "Telnet manda usuarios, contraseñas y sesiones sin cifrar.",
+               "Desactiva Telnet y usa SSH."),
+    "ftp": ("FTP sin cifrado", "FTP manda credenciales y archivos sin cifrar; es común el acceso anónimo.",
+            "Usa SFTP o FTPS y desactiva el acceso anónimo. Siguiente: revisa con nmap --script ftp-anon."),
+    "rdp": ("Escritorio remoto (RDP) expuesto",
+            "Blanco frecuente de adivinación de contraseñas y de fallas como BlueKeep.",
+            "Permite RDP solo por VPN o gateway, exige NLA y MFA, y mantenlo parchado."),
+    "vnc": ("VNC expuesto", "VNC suele tener contraseñas débiles o ninguna y da control total del escritorio.",
+            "Limítalo a una VPN o túnel SSH y ponle una contraseña fuerte."),
+    "smb": ("Archivos compartidos SMB expuestos",
+            "SMB ha tenido fallas tipo gusano (EternalBlue, MS17-010) y revela carpetas y usuarios.",
+            "Bloquéalo desde redes no confiables, desactiva SMBv1 y exige firma. "
+            "Siguiente: nmap --script smb-protocols,smb-security-mode."),
+    "snmp": ("SNMP expuesto", "Comunidades por defecto como 'public' revelan toda la configuración del equipo.",
+             "Usa SNMPv3 con autenticación o limita SNMP a la red de administración."),
+    "nfs": ("NFS expuesto", "Exportaciones mal configuradas dejan a cualquiera montar, leer o escribir archivos.",
+            "Limita las exportaciones a equipos específicos y usa root_squash. Siguiente: showmount -e <equipo>."),
+    "database": ("Base de datos alcanzable desde la red",
+                 "Las bases de datos no deberían verse desde redes de usuarios; varias vienen sin autenticación.",
+                 "Que escuche solo en localhost o en la red de la aplicación, con autenticación y TLS."),
+    "tomcat-manager": ("Panel web de administración o Java",
+                       "Paneles como Tomcat Manager son blanco de credenciales por defecto y subida de archivos.",
+                       "Quita el panel de producción o limítalo a administradores. Siguiente: prueba credenciales "
+                       "por defecto."),
+    "rpc": ("Servicios RPC expuestos", "rpcbind y MS-RPC revelan qué servicios corre el equipo.",
+            "Bloquéalos en el firewall para redes no confiables."),
+    "smtp": ("Servidor de correo (SMTP)", "Puede ser un relay abierto o revelar usuarios válidos con VRFY/EXPN.",
+             "Desactiva el relay sin autenticación y VRFY/EXPN. Siguiente: nmap --script smtp-open-relay."),
+    "ldap": ("LDAP sin cifrado", "Las consultas y logins del directorio viajan sin cifrar y quizá permita lectura "
+                                 "anónima.", "Usa LDAPS o StartTLS y desactiva el acceso anónimo."),
+    "winrm": ("Administración remota WinRM", "Da PowerShell remoto a cualquiera con credenciales válidas.",
+              "Limítalo a equipos de administración y usa HTTPS (5986)."),
+    "http-cleartext": ("Servicio web sin TLS", "El tráfico, las cookies y los logins en este puerto viajan sin cifrar.",
+                       "Sírvelo por HTTPS y redirige HTTP a HTTPS. Siguiente: revísalo con un navegador y Burp."),
+    "dns": ("Servidor DNS", "Podría permitir transferencias de zona que listan todos los equipos del dominio.",
+            "Permite transferencias de zona solo a servidores secundarios. Siguiente: dig axfr <dominio> @<equipo>."),
+    "ssh": ("SSH expuesto", "Normal en servidores; es riesgoso solo con contraseñas o versiones viejas.",
+            "Usa llaves en vez de contraseñas, desactiva el login de root y mantén OpenSSH actualizado."),
+    "unclassified": ("Puerto abierto sin regla", "Networkgrafo todavía no tiene una regla para este servicio.",
+                     "Identifica el servicio y decide si debe estar accesible."),
+}
+
+
+def _texts(rule: Rule) -> tuple[str, str, str]:
+    if lang() == "es" and rule.id in SPANISH:
+        return SPANISH[rule.id]
+    return rule.title, rule.why, rule.fix
+
+
 def analyze_scan(scan: dict) -> list[Finding]:
     """Apply the rules to a scan result (ScanResult.to_dict()). Sorted by severity."""
     findings: list[Finding] = []
@@ -150,27 +221,31 @@ def analyze_scan(scan: dict) -> list[Finding]:
             matched = [rule for rule in RULES if rule.matches(port)]
             if not matched:
                 matched = [Rule("unclassified", "info", "Open port without a rule",
-                                "Networkografo has no rule for this service yet.",
+                                "Networkgrafo has no rule for this service yet.",
                                 "Identify the service and decide if it must be reachable.")]
             for rule in matched:
+                title, why, fix = _texts(rule)
                 findings.append(Finding(
                     rule=rule.id, severity=rule.severity, host=host.get("address", ""),
                     port=port.get("port", 0), protocol=port.get("protocol", ""),
-                    service=port.get("service", ""), title=rule.title, why=rule.why, fix=rule.fix,
+                    service=port.get("service", ""), title=title, why=why, fix=fix,
                 ))
     return sorted(findings, key=lambda f: (SEVERITY_ORDER[f.severity], f.host, f.port))
 
 
 def findings_markdown(findings: list[Finding]) -> str:
+    heading = tr("## Findings (built-in rules)", "## Hallazgos (reglas propias)")
     if not findings:
-        return "## Findings (built-in rules)\n\nNo open ports to analyze.\n"
-    lines = ["## Findings (built-in rules)", ""]
+        return heading + "\n\n" + tr("No open ports to analyze.", "No hay puertos abiertos que analizar.") + "\n"
+    lines = [heading, ""]
     for finding in findings:
         lines += [
-            f"### [{finding.severity.upper()}] {finding.title}",
-            f"- **Where:** {finding.host} {finding.port}/{finding.protocol} ({finding.service or 'unknown'})",
-            f"- **Why it matters:** {finding.why}",
-            f"- **Fix:** {finding.fix}",
+            f"### [{severity(finding.severity)}] {finding.title}",
+            tr("- **Where:** {host} port {port}/{protocol} ({service})",
+               "- **Dónde:** {host} puerto {port}/{protocol} ({service})", host=finding.host, port=finding.port,
+               protocol=finding.protocol, service=finding.service or tr("unknown", "desconocido")),
+            tr("- **Why it matters:** {why}", "- **Por qué importa:** {why}", why=finding.why),
+            tr("- **Fix:** {fix}", "- **Cómo corregirlo:** {fix}", fix=finding.fix),
             "",
         ]
     return "\n".join(lines)

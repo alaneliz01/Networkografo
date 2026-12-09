@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
+from networkgrafo.core.i18n import tr
 
 
 class NmapError(Exception):
@@ -144,7 +145,8 @@ def find_nmap() -> str | None:
 def run_nmap(args: list[str], target: str | list[str], timeout: int | None = None) -> ScanResult:
     executable = find_nmap()
     if not executable:
-        raise NmapError("Nmap is not installed or not in PATH: https://nmap.org/download")
+        raise NmapError(tr("Nmap is not installed or not in PATH: https://nmap.org/download",
+                           "Nmap no está instalado o no está en el PATH: https://nmap.org/download"))
 
     targets = [target] if isinstance(target, str) else list(target)
     command = [executable, *args, "-oX", "-", *targets]
@@ -158,7 +160,8 @@ def run_nmap(args: list[str], target: str | list[str], timeout: int | None = Non
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as error:
-        raise NmapError(f"Nmap did not finish within {timeout} seconds.") from error
+        raise NmapError(tr("Nmap did not finish within {t} seconds.", "Nmap no terminó en {t} segundos.",
+                           t=timeout)) from error
 
     if process.returncode != 0:
         raise NmapError(process.stderr.strip() or f"Nmap exited with code {process.returncode}.")

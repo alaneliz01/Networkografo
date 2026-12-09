@@ -1,5 +1,5 @@
-from networkografo.recon.firewall import assess
-from networkografo.recon.trace import TraceHop, build_result
+from networkgrafo.recon.firewall import assess
+from networkgrafo.recon.trace import TraceHop, build_result
 
 
 def port(number, state, reason="", ttl=None, reason_ip=""):

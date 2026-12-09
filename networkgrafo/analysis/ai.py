@@ -14,8 +14,9 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from networkografo.analysis.redact import Redactor
-from networkografo.analysis.rules import Finding
+from networkgrafo.analysis.redact import Redactor
+from networkgrafo.analysis.rules import Finding
+from networkgrafo.core.i18n import tr
 
 OLLAMA_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "llama3.2"
@@ -36,7 +37,7 @@ SYSTEM_PROMPTS = {
 }
 
 ANALYSIS_PROMPT = """Abajo vienen los resultados de un escaneo (JSON de Nmap) y los hallazgos que ya
-detectaron las reglas de Networkografo. Esos hallazgos están verificados: no los repitas uno por uno.
+detectaron las reglas de Networkgrafo. Esos hallazgos están verificados: no los repitas uno por uno.
 Complementalos con:
 
 1. Prioridad: qué atender primero y por qué, viendo el conjunto (no puerto por puerto).
@@ -138,11 +139,13 @@ def build_prompt(scan: dict, findings: list[dict], lang: str = "es") -> str:
 def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None, lang: str) -> AIResult:
     installed = ollama_models()
     if installed is None:
-        raise AIError("Ollama is not running. Start it (ollama serve) or install it with the installer.")
+        raise AIError(tr("Ollama is not running. Start it (ollama serve) or install it with the installer.",
+                          "Ollama no está corriendo. Inícialo (ollama serve) o instálalo con el instalador."))
     chosen = pick_ollama_model(installed, model)
     if chosen is None:
         wanted = model or DEFAULT_OLLAMA_MODEL
-        raise AIError(f"The Ollama model '{wanted}' is not installed. Run: ollama pull {wanted}")
+        raise AIError(tr("The Ollama model '{m}' is not installed. Run: ollama pull {m}",
+                          "El modelo de Ollama '{m}' no está instalado. Corre: ollama pull {m}", m=wanted))
 
     prompt = build_prompt(scan, [finding.to_dict() for finding in findings], lang)
     payload = {
@@ -192,25 +195,27 @@ def _analyze_claude(scan: dict, findings: list[Finding], model: str, lang: str) 
             messages=[{"role": "user", "content": prompt}],
         )
     except anthropic.AuthenticationError as error:
-        raise AIError(_NO_CREDENTIALS) from error
+        raise AIError(_no_credentials()) from error
     except anthropic.PermissionDeniedError as error:
         raise AIError(f"Your Claude credential cannot use this model: {error.message}") from error
     except anthropic.NotFoundError as error:
         raise AIError(f"Model '{model}' not found: {error.message}") from error
     except anthropic.RateLimitError as error:
-        raise AIError("Claude rate limit reached. Try again in a few minutes.") from error
+        raise AIError(tr("Claude rate limit reached. Try again in a few minutes.",
+                          "Claude alcanzó su límite. Intenta en unos minutos.")) from error
     except anthropic.APIStatusError as error:
         raise AIError(f"Claude API error {error.status_code}: {error.message}") from error
     except anthropic.APIConnectionError as error:
         raise AIError("Could not reach the Claude API. Check your internet connection.") from error
     except anthropic.AnthropicError as error:
         # Raised before any request when no credential is configured.
-        raise AIError(_NO_CREDENTIALS) from error
+        raise AIError(_no_credentials()) from error
 
     if response.stop_reason == "refusal":
         category = getattr(response.stop_details, "category", None) if response.stop_details else None
-        raise AIError(f"Claude declined this analysis (category: {category or 'unknown'}). "
-                      "The built-in rules findings above are still valid.")
+        raise AIError(tr("Claude declined this analysis (category: {c}). The built-in rules findings above are still "
+                         "valid.", "Claude rechazó este análisis (categoría: {c}). Los hallazgos de las reglas de "
+                         "arriba siguen siendo válidos.", c=category or "unknown"))
 
     text = "".join(block.text for block in response.content if block.type == "text")
     return AIResult(
@@ -222,7 +227,8 @@ def _analyze_claude(scan: dict, findings: list[Finding], model: str, lang: str) 
     )
 
 
-_NO_CREDENTIALS = (
-    "No Claude credentials. Run 'ant auth login' (Claude Console account) or set ANTHROPIC_API_KEY. "
-    "Claude is optional and paid; the free options are the built-in rules and Ollama."
-)
+def _no_credentials() -> str:
+    return tr("No Claude credentials. Run 'ant auth login' (Claude Console account) or set ANTHROPIC_API_KEY. "
+              "Claude is optional and paid; the free options are the built-in rules and Ollama.",
+              "No hay credenciales de Claude. Corre 'ant auth login' (cuenta de Claude Console) o define "
+              "ANTHROPIC_API_KEY. Claude es opcional y de pago; lo gratis son las reglas propias y Ollama.")

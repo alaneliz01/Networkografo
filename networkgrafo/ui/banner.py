@@ -6,7 +6,8 @@ from rich.console import Console, Group
 from rich.table import Table
 from rich.text import Text
 
-from networkografo import __version__
+from networkgrafo import __version__
+from networkgrafo.core.i18n import tr
 
 # The planet: a globe with meridians and parallels, drawn from column 0.
 PLANET = [
@@ -147,10 +148,11 @@ def logo() -> Group:
     rows = [Text(line, style=f"bold {color}") for line, color in zip(LOGO, LOGO_COLORS)]
     rows += [
         Text(""),
-        Text.assemble(("  N E T W O R K O G R A F O", "bold bright_white"), (f"  v{__version__}", "dim")),
-        Text("  map the network you are standing on", style="italic green"),
+        Text.assemble(("  N E T W O R K G R A F O", "bold bright_white"), (f"  v{__version__}", "dim")),
+        Text("  " + tr("map the network you are standing on", "mapea la red en la que estás parado"),
+             style="italic green"),
         Text(""),
-        Text.assemble(("  [", "dim"), ("!", "bold bright_red"), ("] ", "dim"), ("authorized targets only", "bright_red")),
+        Text.assemble(("  [", "dim"), ("!", "bold bright_red"), ("] ", "dim"), (tr("authorized targets only", "solo objetivos autorizados"), "bright_red")),
     ]
     return Group(*rows)
 

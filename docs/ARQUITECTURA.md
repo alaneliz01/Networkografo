@@ -1,12 +1,12 @@
-# Arquitectura de Networkografo
+# Arquitectura de Networkgrafo
 
-Este documento explica **cómo está construido** Networkografo: qué hace cada carpeta y cada archivo, qué librerías y herramientas usa, por qué, y cómo viajan los datos desde que escribes un comando hasta que ves el resultado. La guía de uso (comandos y opciones) está en [DOCUMENTACION.txt](../DOCUMENTACION.txt).
+Este documento explica **cómo está construido** Networkgrafo: qué hace cada carpeta y cada archivo, qué librerías y herramientas usa, por qué, y cómo viajan los datos desde que escribes un comando hasta que ves el resultado. La guía de uso (comandos y opciones) está en [DOCUMENTACION.txt](../DOCUMENTACION.txt).
 
 ---
 
 ## 1. La idea en una frase
 
-Networkografo es una **capa inteligente sobre Nmap**: Nmap hace el trabajo de red (escanear, detectar versiones, trazar rutas) y Networkografo se encarga de **lo que Nmap no hace**: proteger el alcance autorizado, entender los resultados (reglas, roles de equipos, firewalls, vulnerabilidades), compararlos con el historial, dibujar la red y explicarla en palabras simples (IA y Tux).
+Networkgrafo es una **capa inteligente sobre Nmap**: Nmap hace el trabajo de red (escanear, detectar versiones, trazar rutas) y Networkgrafo se encarga de **lo que Nmap no hace**: proteger el alcance autorizado, entender los resultados (reglas, roles de equipos, firewalls, vulnerabilidades), compararlos con el historial, dibujar la red y explicarla en palabras simples (IA y Tux).
 
 ---
 
@@ -15,7 +15,7 @@ Networkografo es una **capa inteligente sobre Nmap**: Nmap hace el trabajo de re
 ```mermaid
 flowchart TB
     U["ui/ · cómo lo usas<br/>CLI · menú · GUI · banner"]
-    R["recon/ · lo que observa<br/>contexto · rutas · firewall · Shodan · vulnerabilidades · visibilidad"]
+    R["recon/ · lo que observa<br/>contexto · rutas · firewall · Shodan · ubicación · vulnerabilidades · visibilidad"]
     A["analysis/ · lo que interpreta<br/>reglas · roles · IA · anonimizador"]
     P["reports/ · lo que dibuja<br/>topología: árbol, Mermaid, HTML"]
     C["core/ · la base<br/>alcance · Nmap · archivos y bitácora · preferencias"]
@@ -35,15 +35,14 @@ flowchart TB
 ## 3. Las carpetas del proyecto
 
 ```text
-Networkografo/
-├── networkografo/        EL CÓDIGO (un paquete de Python)
+Networkgrafo/
+├── networkgrafo/        EL CÓDIGO (un paquete de Python)
 │   ├── core/             La base que todo lo demás usa
 │   ├── recon/            Lo que observa la red
 │   ├── analysis/         Lo que interpreta los datos
 │   ├── reports/          Lo que dibuja la red
 │   └── ui/               Cómo lo usa una persona
 ├── tests/                Pruebas automáticas (pytest) + datos de ejemplo en fixtures/
-├── assets/tux/           Las animaciones de Tux (GIF) y sus originales (no se suben a GitHub)
 ├── docs/                 Este documento, el banner y un mapa de ejemplo
 ├── tools/                Utilidades de desarrollo (preparar las imágenes de Tux)
 ├── install.ps1 / .sh     Instaladores de un paso (Windows / Linux-macOS)
@@ -67,7 +66,7 @@ Networkografo/
 | `scope.py` | Lee `scope.toml`, resuelve dominios y decide si un objetivo se puede tocar. | Es el freno de seguridad. Resolver el dominio **una vez** y escanear esa IP evita que el DNS lo redirija a otro lado. |
 | `nmap.py` | Ejecuta Nmap con salida XML y la convierte en objetos (`Host`, `Port`, `Hop`...). Aquí viven los "perfiles" de escaneo. | El texto normal de Nmap cambia entre versiones; el XML es estable. Todo lo demás trabaja con objetos, no con texto. |
 | `output.py` | Guarda resultados (JSON, Markdown, HTML) con fecha en el nombre, escribe la bitácora y limpia el historial. | Un solo lugar decide dónde y cómo se guarda todo. La bitácora es tu evidencia de auditoría. |
-| `settings.py` | Guarda tus preferencias (idioma, interruptor de alcance, últimos objetivos) en `~/.networkografo/settings.json`. | Para no repetir opciones cada vez. |
+| `settings.py` | Guarda tus preferencias (idioma, interruptor de alcance, últimos objetivos) en `~/.networkgrafo/settings.json`. | Para no repetir opciones cada vez. |
 
 ### `recon/` — lo que observa
 
@@ -78,6 +77,7 @@ Networkografo/
 | `firewall.py` | ¿Hay firewall? Veredicto con evidencia. | Combina sondas TCP con su "motivo" (`reason`), TTL de las respuestas, sondas ACK y la ruta. |
 | `shodan.py` | ¿Qué ve internet de una IP pública? | InternetDB de Shodan (gratis) o la API con `SHODAN_API_KEY`. Pasivo: no toca al objetivo. |
 | `vulns.py` | Vulnerabilidades conocidas por versión, y qué cambió desde el último escaneo. | Script `vulners` de Nmap (manda versiones de software a vulners.com, nunca IPs) + comparación con el escaneo guardado anterior. |
+| `geo.py` | ¿Dónde está? Ubicación aproximada y mapa mundial. | Cuatro bases (ipwho.is, ip-api.com, ipinfo.io, ipapi.co) votan país, ciudad, ISP y ASN; tu ubicación sale de `--my-location` (Nominatim/OpenStreetMap o coordenadas), de Windows o de tu IP, y tu salida a internet se muestra aparte si está lejos; dibuja tú, objetivos y la ruta del último trace con Leaflet. Detecta anycast comparando el tiempo de respuesta con la distancia. |
 | `visibility.py` | ¿Qué tan visible soy? Puntaje 0–100. | Revisa VPN, proxy, firewall local, servicios escuchando, NAT, IPv6, nombre del equipo, DNS y lo que Shodan ve de tu IP pública. |
 
 ### `analysis/` — lo que interpreta
@@ -103,6 +103,8 @@ Networkografo/
 | `menu.py` | El menú numerado que aparece al correr `nwg` y elegir CLI. |
 | `gui.py` | La ventana. Cada botón ejecuta el **mismo comando** `nwg` en segundo plano y muestra su salida; Tux resume el resultado. |
 | `banner.py` | El planeta con la lupa y el logo NWG al iniciar. |
+| `views.py` | Las pestañas **Topología** y **Mapa** de la GUI, dibujadas en un `Canvas` de Tk (sin navegador). Topología: árbol de arriba hacia abajo, equipos de cada red en cuadrícula, color por rol, clic para detalles, zoom y exportar a PNG. Mapa: proyección Web Mercator, mosaicos Esri teñidos de verde con caché en `~/.networkgrafo/tiles`, ruta por el lado corto del mundo y retícula si no hay internet. |
+| `tux_sprite.py` | Tux en pixel art, dibujado con código: sudadera negra y laptop, figuras sobre una cuadrícula de 48×52 con contorno automático, 8 reacciones (idle, scanning, working, drinking, happy, alert, error, judging). Da los cuadros de cada reacción a la GUI, el ícono de la ventana y el SVG/GIF de la documentación. |
 
 ---
 
@@ -134,7 +136,7 @@ Networkografo/
 | Librería | Para qué |
 | --- | --- |
 | **pytest** | Las pruebas automáticas (`tests/`). |
-| **pillow** | Solo `tools/prepare_tux.py`: convertir imágenes en las animaciones de Tux. |
+| **pillow** | Leer y teñir los mosaicos del mapa (vienen en JPEG), exportar la topología a PNG y generar el GIF de Tux (`tools/export_tux.py`). |
 
 ### Programas y servicios externos
 
@@ -144,6 +146,9 @@ Networkografo/
 | **Ollama** | IA local y gratuita. | No |
 | api.ipify.org | Saber tu IP pública. | No (`--no-public-ip`) |
 | Shodan InternetDB / API | Exposición en internet de una IP pública. | No |
+| ipwho.is / ip-api.com / ipinfo.io / ipapi.co | Ubicación aproximada de IPs públicas (votan). | Solo para `geo` |
+| Nominatim (OpenStreetMap) | Convertir tu ciudad en coordenadas, una vez. | Solo `settings --my-location` con nombre |
+| Leaflet + mosaicos Esri Dark Gray | Dibujar el mapa mundial en el navegador. | No (hay mapa sin internet) |
 | vulners.com (vía Nmap) | CVEs por versión de software. | Solo para `vulns` |
 | API de Claude | Análisis de IA de pago, anonimizado. | No |
 
@@ -172,7 +177,7 @@ sequenceDiagram
     CLI-->>Tú: tablas, cambios desde la última vez y reporte
 ```
 
-La GUI hace exactamente lo mismo: ejecuta `python -m networkografo --no-banner vulns ...` en segundo plano, lee su salida línea por línea y, al terminar, `summarize()` decide qué dice Tux y cómo reacciona.
+La GUI hace exactamente lo mismo: ejecuta `python -m networkgrafo --no-banner vulns ...` en segundo plano, lee su salida línea por línea y, al terminar, `summarize()` decide qué dice Tux y cómo reacciona.
 
 ---
 

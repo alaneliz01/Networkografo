@@ -7,6 +7,8 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass, field
 
+from networkgrafo.core.i18n import tr
+
 # role -> (icon, sort order, label)
 ROLES = {
     "firewall": ("🧱", 0, "Firewall"),
@@ -103,8 +105,8 @@ def identify(host: dict, gateway: str | None = None) -> DeviceRole:
     if re.search(r"vmware|virtualbox|qemu|xen|parallels", vendor):
         evidence.append("virtual machine")
 
-    icon, _, label = ROLES[role]
-    return DeviceRole(role, icon, label, services, evidence)
+    icon = ROLES[role][0]
+    return DeviceRole(role, icon, role_label(role), services, evidence)
 
 
 def _role_from_services(ports: set[int], os_name: str, services: list[str]) -> tuple[str, str]:
@@ -129,6 +131,24 @@ def _role_from_services(ports: set[int], os_name: str, services: list[str]) -> t
     if ports & {135, 139, 445, 3389}:
         return "workstation", "Windows client ports"
     return "unknown", "" if ports else "no open ports seen"
+
+
+SPANISH_LABELS = {
+    "firewall": "Firewall", "router": "Router", "switch": "Switch / equipo de red",
+    "access-point": "Punto de acceso inalámbrico", "domain-controller": "Controlador de dominio",
+    "server": "Servidor", "storage": "Almacenamiento / NAS", "printer": "Impresora", "camera": "Cámara",
+    "phone": "Teléfono IP", "workstation": "Estación de trabajo", "unknown": "Equipo desconocido",
+}
+SPANISH_SERVICES = {"web": "web", "database": "base de datos", "mail": "correo", "dns": "dns",
+                    "file sharing": "archivos compartidos", "remote desktop": "escritorio remoto", "ssh": "ssh"}
+
+
+def role_label(role: str) -> str:
+    return tr(ROLES.get(role, ROLES["unknown"])[2], SPANISH_LABELS.get(role, SPANISH_LABELS["unknown"]))
+
+
+def service_label(service: str) -> str:
+    return tr(service, SPANISH_SERVICES.get(service, service))
 
 
 def sort_key(role: str) -> int:

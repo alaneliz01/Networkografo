@@ -13,7 +13,8 @@ import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
 
-from networkografo.core.nmap import NmapError, traceroute
+from networkgrafo.core.nmap import NmapError, traceroute
+from networkgrafo.core.i18n import tr
 
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
@@ -112,7 +113,8 @@ def classify(address: str | None) -> str:
 def path_notes(target: str, hops: list[TraceHop], reached: bool) -> list[str]:
     notes: list[str] = []
     if not hops:
-        return ["No route information: the trace returned no hops."]
+        return [tr("No route information: the trace returned no hops.",
+                   "Sin información de ruta: el trazado no devolvió saltos.")]
 
     # Private hops before the first public one = gateways with NAT in a row.
     leading_private = []
@@ -124,23 +126,31 @@ def path_notes(target: str, hops: list[TraceHop], reached: bool) -> list[str]:
     target_is_public = classify(target) == "public"
     if target_is_public and len(leading_private) >= 2:
         chain = " -> ".join(hop.address for hop in leading_private)
-        notes.append(f"{len(leading_private)} private gateways before the internet ({chain}): "
-                     "probable double NAT or an internal router layer.")
+        notes.append(tr("{n} private gateways before the internet ({chain}): probable double NAT or an internal "
+                        "router layer.", "{n} gateways privados antes de internet ({chain}): probable doble NAT o una "
+                        "capa interna de routers.", n=len(leading_private), chain=chain))
     if any(hop.kind == "cgnat" for hop in hops):
-        notes.append("A hop in 100.64.0.0/10: the provider uses carrier-grade NAT (CGNAT).")
+        notes.append(tr("A hop in 100.64.0.0/10: the provider uses carrier-grade NAT (CGNAT).",
+                        "Un salto en 100.64.0.0/10: tu proveedor usa CGNAT."))
 
     silent = [hop.ttl for hop in hops if hop.kind == "silent"]
     if silent and reached:
-        notes.append(f"Hops {', '.join(map(str, silent))} do not answer: routers that filter "
-                     "ICMP time-exceeded messages. Common and not a problem by itself.")
+        notes.append(tr("Hops {hops} do not answer: routers that filter ICMP time-exceeded messages. Common and not a "
+                        "problem by itself.", "Los saltos {hops} no responden: routers que filtran los mensajes ICMP "
+                        "de tiempo excedido. Es común y no es un problema por sí solo.",
+                        hops=", ".join(map(str, silent))))
     if not reached:
         answered = [hop for hop in hops if hop.address]
         if answered:
             last = answered[-1]
-            notes.append(f"The trace stops after hop {last.ttl} ({last.address}): something between "
-                         f"{last.address} and {target} drops the probes. Probable firewall.")
+            notes.append(tr("The trace stops after hop {ttl} ({ip}): something between {ip} and {target} drops the "
+                            "probes. Probable firewall.", "El trazado se corta después del salto {ttl} ({ip}): algo "
+                            "entre {ip} y {target} descarta las sondas. Probable firewall.",
+                            ttl=last.ttl, ip=last.address, target=target))
         else:
-            notes.append("No hop answered: probes are filtered right from this network.")
+            notes.append(tr("No hop answered: probes are filtered right from this network.",
+                            "Ningún salto respondió: las sondas se filtran desde esta misma red."))
     elif len(hops) == 1:
-        notes.append("The target is one hop away: it is on the same network segment.")
+        notes.append(tr("The target is one hop away: it is on the same network segment.",
+                        "El objetivo está a un salto: está en el mismo segmento de red."))
     return notes
