@@ -1,4 +1,4 @@
-"""Where am I? Local IP, gateway, DNS, public IP and NAT, from the machine running Networkografo."""
+"""Where am I? Local IP, gateway, DNS, public IP and NAT, from the machine running Networkgrafo."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import subprocess
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from networkgrafo.core.i18n import tr
 
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 PUBLIC_IP_URL = "https://api.ipify.org"
@@ -81,30 +82,35 @@ def classify_nat(
     """Return a NAT label (none, nat, unknown) and notes that explain it."""
     notes: list[str] = []
     if local_ip is None:
-        return "unknown", ["Could not determine the local IP (no default route?)."]
+        return "unknown", [tr("Could not determine the local IP (no default route?).",
+                              "No se pudo saber la IP local (¿no hay ruta por defecto?).")]
 
     local = ipaddress.ip_address(local_ip)
     if local in CGNAT:
-        notes.append(
-            "The local IP is in 100.64.0.0/10 (shared address space): this host is probably "
-            "behind carrier-grade NAT or inside a provider network."
-        )
+        notes.append(tr("The local IP is in 100.64.0.0/10 (shared address space): this host is probably behind "
+                        "carrier-grade NAT or inside a provider network.",
+                        "La IP local está en 100.64.0.0/10 (espacio compartido): este equipo probablemente está "
+                        "detrás de un CGNAT o dentro de la red de un proveedor."))
 
     if public_ip is None:
-        reason = "could not be obtained" if public_ip_checked else "was not checked (--no-public-ip)"
-        return "unknown", [*notes, f"The public IP {reason}."]
+        if public_ip_checked:
+            return "unknown", [*notes, tr("The public IP could not be obtained.", "No se pudo obtener la IP pública.")]
+        return "unknown", [*notes, tr("The public IP was not checked (--no-public-ip).",
+                                      "No se consultó la IP pública (--no-public-ip).")]
 
     if local_ip == public_ip:
-        return "none", [*notes, "This host has a public IP directly: there is no NAT in front of it."]
+        return "none", [*notes, tr("This host has a public IP directly: there is no NAT in front of it.",
+                                   "Este equipo tiene una IP pública directa: no hay NAT delante.")]
 
     if local.is_private or local in CGNAT:
-        notes.append(
-            f"Outbound traffic is translated (NAT): hosts on this network appear on the "
-            f"internet as {public_ip}."
-        )
+        notes.append(tr("Outbound traffic is translated (NAT): hosts on this network appear on the internet as {ip}.",
+                        "El tráfico de salida se traduce (NAT): los equipos de esta red aparecen en internet como "
+                        "{ip}.", ip=public_ip))
         return "nat", notes
 
-    return "unknown", [*notes, "The local IP is public but differs from the public IP: check for a proxy or VPN."]
+    return "unknown", [*notes, tr("The local IP is public but differs from the public IP: check for a proxy or VPN.",
+                                  "La IP local es pública pero distinta de la IP pública: revisa si hay un proxy o "
+                                  "una VPN.")]
 
 
 # --- Gateway and DNS, per operating system ---------------------------------------

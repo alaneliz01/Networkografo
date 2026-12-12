@@ -1,4 +1,4 @@
-# Networkografo installer for Windows.
+# Networkgrafo installer for Windows.
 # Run it from the project folder:   powershell -ExecutionPolicy Bypass -File .\install.ps1
 # Add -Yes to accept every optional step (Nmap, Ollama and its model).
 
@@ -33,12 +33,12 @@ if (-not $python) {
 }
 Write-Host "Using $python ($version)"
 
-# 2. Virtual environment and Networkografo
-Write-Step "Creating the virtual environment (.venv) and installing Networkografo"
+# 2. Virtual environment and Networkgrafo
+Write-Step "Creating the virtual environment (.venv) and installing Networkgrafo"
 if (-not (Test-Path ".venv\Scripts\python.exe")) { & $python -m venv .venv }
 & .venv\Scripts\python.exe -m pip install --quiet --upgrade pip
 & .venv\Scripts\python.exe -m pip install --quiet -e .
-Write-Host "Networkografo installed."
+Write-Host "Networkgrafo installed."
 
 # 3. Nmap
 Write-Step "Checking Nmap"
@@ -82,6 +82,6 @@ if (-not (Test-Path "scope.toml")) {
 # 6. Summary
 Write-Step "Done"
 & .venv\Scripts\nwg.exe doctor
-Write-Host "`nTo use it, enter the environment and run nwg:" -ForegroundColor Green
-Write-Host "    .venv\Scripts\activate"
-Write-Host "    nwg --help"
+Write-Host "`nReady. From this folder, run:" -ForegroundColor Green
+Write-Host "    .\nwg            # asks CLI or GUI"
+Write-Host "(.\nwg works without activating .venv, even if PowerShell blocks scripts.)"

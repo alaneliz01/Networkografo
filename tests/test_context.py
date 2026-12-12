@@ -1,4 +1,4 @@
-from networkografo.context import (
+from networkgrafo.recon.context import (
     classify_nat,
     parse_linux_default_route,
     parse_macos_default_route,

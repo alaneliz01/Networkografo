@@ -14,22 +14,30 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
-from networkografo.redact import Redactor
-from networkografo.rules import Finding
+from networkgrafo.analysis.redact import Redactor
+from networkgrafo.analysis.rules import Finding
+from networkgrafo.core.i18n import tr
 
 OLLAMA_URL = "http://localhost:11434"
 DEFAULT_OLLAMA_MODEL = "llama3.2"
 DEFAULT_CLAUDE_MODEL = "claude-opus-5-5"
 CHOICES = ("off", "auto", "ollama", "claude")
 
-SYSTEM_PROMPT = (
-    "Eres un experto en ciberseguridad y auditoría de redes. Analizas resultados de una "
-    "auditoría o pentest autorizado de forma objetiva, precisa y profesional. "
-    "Responde en español y en Markdown."
-)
+SYSTEM_PROMPTS = {
+    "es": (
+        "Eres un experto en ciberseguridad y auditoría de redes. Analizas resultados de una "
+        "auditoría o pentest autorizado de forma objetiva, precisa y profesional. "
+        "Responde siempre en español y en Markdown."
+    ),
+    "en": (
+        "You are a cybersecurity and network audit expert. You analyze results from an authorized "
+        "audit or pentest objectively, precisely and professionally. "
+        "Always answer in English, in Markdown."
+    ),
+}
 
 ANALYSIS_PROMPT = """Abajo vienen los resultados de un escaneo (JSON de Nmap) y los hallazgos que ya
-detectaron las reglas de Networkografo. Esos hallazgos están verificados: no los repitas uno por uno.
+detectaron las reglas de Networkgrafo. Esos hallazgos están verificados: no los repitas uno por uno.
 Complementalos con:
 
 1. Prioridad: qué atender primero y por qué, viendo el conjunto (no puerto por puerto).
@@ -39,6 +47,8 @@ Complementalos con:
 
 Si un dato no viene en los resultados, dilo en lugar de suponerlo. Si ves etiquetas como IP_1,
 MAC_1 o HOST_1, úsalas tal cual: son datos anonimizados.
+
+IDIOMA DE LA RESPUESTA / ANSWER LANGUAGE: {language}
 
 --- HALLAZGOS DE LAS REGLAS ---
 {findings}
@@ -107,36 +117,42 @@ def resolve_provider(choice: str) -> str | None:
 # --- Analysis -----------------------------------------------------------------
 
 
-def analyze(scan: dict, findings: list[Finding], provider: str, model: str | None = None) -> AIResult:
+def analyze(scan: dict, findings: list[Finding], provider: str, model: str | None = None,
+            lang: str = "es") -> AIResult:
+    lang = lang if lang in SYSTEM_PROMPTS else "es"
     if provider == "ollama":
-        return _analyze_ollama(scan, findings, model)
+        return _analyze_ollama(scan, findings, model, lang)
     if provider == "claude":
-        return _analyze_claude(scan, findings, model or DEFAULT_CLAUDE_MODEL)
+        return _analyze_claude(scan, findings, model or DEFAULT_CLAUDE_MODEL, lang)
     raise AIError(f"Unknown provider '{provider}'.")
 
 
-def build_prompt(scan: dict, findings: list[dict]) -> str:
+def build_prompt(scan: dict, findings: list[dict], lang: str = "es") -> str:
+    language = "English" if lang == "en" else "español"
     return ANALYSIS_PROMPT.format(
         findings=json.dumps(findings, indent=2, ensure_ascii=False),
         scan=json.dumps(scan, indent=2, ensure_ascii=False),
+        language=language,
     )
 
 
-def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None) -> AIResult:
+def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None, lang: str) -> AIResult:
     installed = ollama_models()
     if installed is None:
-        raise AIError("Ollama is not running. Start it (ollama serve) or install it with the installer.")
+        raise AIError(tr("Ollama is not running. Start it (ollama serve) or install it with the installer.",
+                          "Ollama no está corriendo. Inícialo (ollama serve) o instálalo con el instalador."))
     chosen = pick_ollama_model(installed, model)
     if chosen is None:
         wanted = model or DEFAULT_OLLAMA_MODEL
-        raise AIError(f"The Ollama model '{wanted}' is not installed. Run: ollama pull {wanted}")
+        raise AIError(tr("The Ollama model '{m}' is not installed. Run: ollama pull {m}",
+                          "El modelo de Ollama '{m}' no está instalado. Corre: ollama pull {m}", m=wanted))
 
-    prompt = build_prompt(scan, [finding.to_dict() for finding in findings])
+    prompt = build_prompt(scan, [finding.to_dict() for finding in findings], lang)
     payload = {
         "model": chosen,
         "stream": False,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": SYSTEM_PROMPTS[lang]},
             {"role": "user", "content": prompt},
         ],
     }
@@ -157,13 +173,13 @@ def _analyze_ollama(scan: dict, findings: list[Finding], model: str | None) -> A
     return AIResult(provider="ollama", model=chosen, text=text, data_left_host=False)
 
 
-def _analyze_claude(scan: dict, findings: list[Finding], model: str) -> AIResult:
+def _analyze_claude(scan: dict, findings: list[Finding], model: str, lang: str) -> AIResult:
     import anthropic
 
     redactor = Redactor.for_scan(scan)
     safe_scan = redactor.redact(scan)
     safe_findings = redactor.redact([finding.to_dict() for finding in findings])
-    prompt = build_prompt(safe_scan, safe_findings)
+    prompt = build_prompt(safe_scan, safe_findings, lang)
 
     try:
         client = anthropic.Anthropic()
@@ -175,29 +191,31 @@ def _analyze_claude(scan: dict, findings: list[Finding], model: str) -> AIResult
             # the API retries the same request on a fallback model.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            system=SYSTEM_PROMPT,
+            system=SYSTEM_PROMPTS[lang],
             messages=[{"role": "user", "content": prompt}],
         )
     except anthropic.AuthenticationError as error:
-        raise AIError(_NO_CREDENTIALS) from error
+        raise AIError(_no_credentials()) from error
     except anthropic.PermissionDeniedError as error:
         raise AIError(f"Your Claude credential cannot use this model: {error.message}") from error
     except anthropic.NotFoundError as error:
         raise AIError(f"Model '{model}' not found: {error.message}") from error
     except anthropic.RateLimitError as error:
-        raise AIError("Claude rate limit reached. Try again in a few minutes.") from error
+        raise AIError(tr("Claude rate limit reached. Try again in a few minutes.",
+                          "Claude alcanzó su límite. Intenta en unos minutos.")) from error
     except anthropic.APIStatusError as error:
         raise AIError(f"Claude API error {error.status_code}: {error.message}") from error
     except anthropic.APIConnectionError as error:
         raise AIError("Could not reach the Claude API. Check your internet connection.") from error
     except anthropic.AnthropicError as error:
         # Raised before any request when no credential is configured.
-        raise AIError(_NO_CREDENTIALS) from error
+        raise AIError(_no_credentials()) from error
 
     if response.stop_reason == "refusal":
         category = getattr(response.stop_details, "category", None) if response.stop_details else None
-        raise AIError(f"Claude declined this analysis (category: {category or 'unknown'}). "
-                      "The built-in rules findings above are still valid.")
+        raise AIError(tr("Claude declined this analysis (category: {c}). The built-in rules findings above are still "
+                         "valid.", "Claude rechazó este análisis (categoría: {c}). Los hallazgos de las reglas de "
+                         "arriba siguen siendo válidos.", c=category or "unknown"))
 
     text = "".join(block.text for block in response.content if block.type == "text")
     return AIResult(
@@ -209,7 +227,8 @@ def _analyze_claude(scan: dict, findings: list[Finding], model: str) -> AIResult
     )
 
 
-_NO_CREDENTIALS = (
-    "No Claude credentials. Run 'ant auth login' (Claude Console account) or set ANTHROPIC_API_KEY. "
-    "Claude is optional and paid; the free options are the built-in rules and Ollama."
-)
+def _no_credentials() -> str:
+    return tr("No Claude credentials. Run 'ant auth login' (Claude Console account) or set ANTHROPIC_API_KEY. "
+              "Claude is optional and paid; the free options are the built-in rules and Ollama.",
+              "No hay credenciales de Claude. Corre 'ant auth login' (cuenta de Claude Console) o define "
+              "ANTHROPIC_API_KEY. Claude es opcional y de pago; lo gratis son las reglas propias y Ollama.")

@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🗺️ Networkografo
+![Networkgrafo banner: a planet under a giant magnifying glass](docs/banner.svg)
+
+# 🗺️ Networkgrafo
 
 **Map the network you are standing on.**
 
@@ -28,32 +30,39 @@ A command-line tool for **authorized** security audits and pentests that shows w
 
 When you plug into a network for an audit or an internal pentest, the first questions are always the same: *Where am I? How does this network reach the internet? What is around me? What is filtering the traffic?*
 
-Answering them means juggling `ipconfig`, `route`, `nslookup`, Nmap and a notebook. **Networkografo (`nwg`)** brings those answers together in one tool, flags risky services with built-in rules, keeps evidence of every step and, if you want, lets an AI explain the results and suggest next steps.
+Answering them means juggling `ipconfig`, `route`, `nslookup`, Nmap and a notebook. **Networkgrafo (`nwg`)** brings those answers together in one tool, flags risky services with built-in rules, keeps evidence of every step and, if you want, lets an AI explain the results and suggest next steps.
 
-> Formerly **IAnmap** (Nmap + local AI). Networkografo keeps that idea and grows it into a full network mapper.
+> Formerly **IAnmap** (Nmap + local AI). Networkgrafo keeps that idea and grows it into a full network mapper.
 
 ## ✨ Features
 
 | | Command | What you get | Status |
 | --- | --- | --- | :---: |
+| 🧭 | `nwg` | Asks **CLI or GUI**: an interactive menu in the terminal, or a window with the same tools | ✅ |
 | 📍 | `nwg context` | Local IP, gateway, DNS, public egress IP, NAT and carrier-grade NAT detection | ✅ |
+| 🗺️ | `nwg map` | **Full network map**: segments, routes and every device with its role (firewall, router, switch, server, domain controller, printer, camera...), IP, vendor, OS and services. Terminal tree + interactive HTML + Mermaid | ✅ |
 | 📡 | `nwg discover` | Live hosts with MAC address and vendor, without touching ports | ✅ |
 | 🔌 | `nwg ports` | Open ports and service versions, checked against the built-in rules | ✅ |
+| 🛤️ | `nwg trace` | Route and hops to a host or the internet; spots double NAT, CGNAT and where traffic stops | ✅ |
+| 🧱 | `nwg firewall` | Is a firewall filtering a host? Verdict, evidence (dropped ports, ICMP rejects, TTLs, ACK probes) and where it is | ✅ |
+| 🛰️ | `nwg shodan` | What the internet sees of your public IPs: open ports, hostnames, tags and known CVEs (free Shodan InternetDB, or the full API with `SHODAN_API_KEY`), graded by the built-in rules | ✅ |
+| 🐞 | `nwg vulns` | Known CVEs and public exploits for each service version (Nmap's vulners script), and **what changed since the last scan** of the same host | ✅ |
+| 📍 | `nwg geo` | Where is it? You, public IPs and the hops of your last trace on a dark world map, with distance and an anycast/CDN check (a hop that answers faster than light could travel). Four free databases vote (ipwho.is, ip-api.com, ipinfo.io, ipapi.co); offline fallback map | ✅ |
+| 👁️ | `nwg visibility` | How visible am I? A 0-100 score from VPN, proxy, local firewall, listening services, NAT, IPv6, device name, DNS and what Shodan sees of your public IP | ✅ |
+| 🧹 | `nwg clean` | Delete saved results (optionally only older ones); the audit log is kept | ✅ |
 | 🛡️ | Built-in rules | 22 rules: backdoors, clear-text protocols, exposed databases and admin services, with severity and fix | ✅ |
-| 🤖 | `--ai` | Prioritization, attack chains and next steps from Ollama (free, local) or Claude (paid, anonymized) | ✅ |
+| 🤖 | `--ai` / `--lang` | Prioritization, attack chains and next steps from Ollama (free, local) or Claude (paid, anonymized), in Spanish or English | ✅ |
 | 🔁 | `nwg analyze` | Re-analyze a saved scan without scanning again | ✅ |
 | 🩺 | `nwg doctor` | Shows what is installed and which analysis options you have | ✅ |
-| 🧭 | `nwg trace` | Routes and hops to every subnet and to the internet | 🔜 v0.2 |
-| 🧱 | `nwg firewall` | Infers firewalls between hops (ACK scan, ICMP replies, TTL, firewalking) | 🔜 v0.2 |
-| 🕸️ | `nwg map` | Interactive network topology (HTML), PNG and Mermaid | 🔜 v0.2 |
+| 🔦 | VLANs and switch config | Read VLANs and switch ports passively (CDP/LLDP) or by SNMP with authorized credentials | 🔜 v0.3 |
 
 ## 🚀 Quick start
 
-One script installs everything: the virtual environment, Networkografo and, if you accept, Nmap, Ollama and a free local model. You only need **Python 3.11+**.
+One script installs everything: the virtual environment, Networkgrafo and, if you accept, Nmap, Ollama and a free local model. You only need **Python 3.11+**.
 
 ```powershell
-git clone https://github.com/alaneliz01/IAnmap.git networkografo
-cd networkografo
+git clone https://github.com/alaneliz01/Networkografo.git networkgrafo
+cd networkgrafo
 powershell -ExecutionPolicy Bypass -File .\install.ps1      # Windows
 ```
 
@@ -61,13 +70,18 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1      # Windows
 bash install.sh                                            # Linux (Kali, Debian, Ubuntu) / macOS
 ```
 
-Add `-Yes` (Windows) or `--yes` (Linux) to accept every optional step. Then just enter the environment and use it:
+Add `-Yes` (Windows) or `--yes` (Linux) to accept every optional step. Then:
 
 ```bash
-.venv\Scripts\activate          # Windows
-source .venv/bin/activate        # Linux / macOS
-nwg doctor
+.\nwg                              # Windows: no need to activate .venv (works even if PowerShell blocks scripts)
+source .venv/bin/activate && nwg   # Linux / macOS
 ```
+
+`nwg` asks whether you want the **CLI** (an interactive menu, so you never have to remember a command) or the **GUI**: a guided window in Spanish or English where you pick an action, it explains it and asks only for what it needs, and **Tux**, the hoodie-wearing penguin, tells you what it is doing and what it found in plain words (with a sense of humor in Spanish). Results stay inside the window, and nothing opens by itself: a tab gets a ● when a command leaves something new in it, and its **🕘 History** list loads any earlier topology or map without scanning again. An **Output** tab, a **Topology** tab (the device map, colored by role: click a device for its details, drag, zoom, export to PNG) and a **Map** tab (the world map of `nwg geo` on dark tiles, cached, with a grid when offline). The scope can be edited from the window. Every command also ends by suggesting what to run next.
+
+<p align="center"><img src="docs/tux-reactions.gif" alt="Tux reactions: idle, scanning, working, drinking, happy, alert, error, judging" width="820"></p>
+
+Tux is original pixel art drawn by code (`networkgrafo/ui/tux_sprite.py`): no image files, one drawing shared by the GUI, the window icon and the docs. He wears a black hoodie and carries his laptop. Eight reactions: idle, scanning (magnifier at his eye), working (typing, screen facing him), drinking (the AI is thinking, so he chugs water: AI is thirsty), happy, alert ("!"), error (X_X eyes and a red screen) and judging (arms crossed, eyebrow up, when you press Run without the data it needs).
 
 ## 🧑‍💻 Usage
 
@@ -107,13 +121,63 @@ nwg context
 
 <sub>Example output from a lab. Add `--no-public-ip` to skip the only external request.</sub>
 
-### 3. What is around me?
+### 3. Map the whole network
 
 ```bash
-nwg discover 192.168.56.0/24 --scope scope.toml
+nwg map                     # every network in scope.toml: segments, routes and devices with their roles
+nwg map 192.168.56.0/24     # one network
+nwg map --quick             # only hosts, faster
 ```
 
-### 4. What do they expose?
+```text
+🖥️ This machine 192.168.56.10
+└── 🚪 Gateway 192.168.56.1 · Firewall · Fortinet
+    ├── 🌐 Internet 203.0.113.25 · NAT: nat
+    ├── 🖧 192.168.56.0/24 your segment (probable VLAN) · 1 firewall · 1 switch · 1 domain controller · 1 server · 2 workstations
+    │   ├── 🔀 192.168.56.2 Switch / network device · Cisco Systems
+    │   ├── 🏛️ 192.168.56.5 Domain controller · dc01.lab.local · Microsoft Windows Server 2019
+    │   ├── 🗄️ 192.168.56.20 Server (web, database, ssh) · web01 · Linux 5.x
+    │   └── 💻 192.168.56.101 Workstation · Dell · Microsoft Windows 11
+    └── 🔀 Hop 2 10.0.0.1
+        └── ❔ Hop 3 no answer
+            └── 🖧 10.10.20.0/24 segment (probable VLAN) · 1 camera · 1 storage / nas
+```
+
+It also saves an interactive HTML map ([example](docs/map-example.html)) and a Mermaid diagram. `--scope` defaults to `scope.toml`, so you rarely need to type it.
+
+### 4. Routes and firewalls
+
+```bash
+nwg trace 192.168.56.20      # hops to a host
+nwg trace --internet         # hops to the internet: double NAT, CGNAT
+nwg firewall 192.168.56.20   # verdict + evidence + where the firewall probably is
+```
+
+### 5. Is it exposed on the internet?
+
+```bash
+nwg shodan                   # your public IP and the public IPs in your results
+nwg shodan 45.33.32.156      # one IP
+```
+
+Passive: Shodan already scanned those IPs, nothing is sent to the target. Free by default (InternetDB, no key); set `SHODAN_API_KEY` for banners, organization and OS.
+
+### Where is it?
+
+```bash
+nwg geo                          # you + the public IPs in your results + your last trace
+nwg geo scanme.nmap.org 8.8.8.8  # IPs or domains
+```
+
+Saves `geomap-*.html`: a world map with you (green), targets (cyan) and the route of your last `nwg trace` (yellow). Locations are approximate (city of the ISP or datacenter). If a hop answers faster than light could reach its registered city, it is flagged as anycast/CDN.
+
+Your public IP is where your traffic *leaves* to the internet: in an office, with a VPN or behind your ISP's hub it can be another city. Save where you really are once and it is shown apart from your internet exit:
+
+```bash
+nwg settings --my-location "Guadalajara, Jalisco"   # or coordinates: 20.67,-103.35 (not sent anywhere)
+```
+
+### 6. What does a host expose?
 
 ```bash
 nwg ports 192.168.56.101 --scope scope.toml                  # top 1000 ports + rules
@@ -175,7 +239,7 @@ Nmap runs with XML output (`-oX -`), which is stable across versions and easy to
 
 | Guardrail | Why it matters |
 | --- | --- |
-| **Mandatory scope** | Targets outside the scope file are refused; `excluded` hosts inside a network are skipped with Nmap's `--exclude`. |
+| **Scope check** | On by default: targets outside the scope file are refused and `excluded` hosts are skipped with Nmap's `--exclude`. It can be switched off (`nwg settings --scope-check off`, `--no-scope`, or the GUI switch) for networks you are authorized to test: every run then shows a warning and is logged as `scope_check: disabled`. |
 | **Resolve once, scan the same IP** | Hostnames are resolved before the check, and that IP is what gets scanned, so DNS cannot redirect the scan. |
 | **Audit log** | Every action is appended to `audit-log.jsonl` with a UTC timestamp: evidence of what ran and when. |
 | **Free and local by default** | Rules and Ollama run on your machine. Claude is opt-in, asks before sending and anonymizes IPs, MACs and hostnames. |
@@ -194,29 +258,25 @@ Nmap runs with XML output (`-oX -`), which is stable across versions and easy to
 
 - [x] **Foundations:** package, `nwg` command, scope, audit log, `context`, `discover`, `ports`
 - [x] **Analysis:** built-in rules, Ollama and Claude with anonymization, `analyze`, `doctor`, one-step installers
-- [ ] **v0.1:** lab validation, basic HTML topology, demo GIF
-- [ ] **v0.2:** `trace`, `firewall` and `map`
-- [ ] **v0.3:** `report` and export of findings to a pentest report generator
+- [x] **v0.2:** `trace`, `firewall`, full `map` with device roles, interactive menu, GUI, AI in Spanish or English
+- [ ] **v0.3:** VLANs and switch details (passive CDP/LLDP, authorized SNMP), export to a pentest report generator
 - [ ] **v1.0:** device roles, passive mode, release on PyPI
 
 ## 🧱 Project layout
 
 ```text
-networkografo/
-├── cli.py       # nwg commands, tables and errors
-├── scope.py     # authorized scope (the safety core)
-├── context.py   # local IP, gateway, DNS, public IP, NAT
-├── nmap.py      # runs Nmap and parses its XML
-├── rules.py     # built-in security rules (layer 1)
-├── ai.py        # Ollama and Claude providers (layers 2 and 3)
-├── redact.py    # anonymizes data before it goes to Claude
-└── output.py    # JSON results, reports and audit log
-tests/           # pytest suite, no Nmap, Ollama or network needed
-install.ps1      # one-step installer for Windows
-install.sh       # one-step installer for Linux / macOS
+networkgrafo/
+├── core/       # scope, Nmap runner/parser, results and audit log, settings
+├── recon/      # context, trace, firewall, shodan, geo, vulns, visibility
+├── analysis/   # built-in rules, device roles, AI (Ollama/Claude), anonymizer
+├── reports/    # topology: terminal tree, Mermaid, HTML
+└── ui/         # CLI, interactive menu, GUI, Tux (pixel art drawn by code), banner
+tests/          # pytest suite with saved Nmap outputs, no network needed
+docs/           # architecture (Spanish), banner, example map
+tools/          # export_tux.py: Tux as SVG and an animated GIF for the docs
 ```
 
-A full guide in Spanish, file by file, is in [DOCUMENTACION.txt](DOCUMENTACION.txt).
+Each layer only uses the ones below it. The full architecture, file by file and library by library, is in [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) (Spanish); the user guide is in [DOCUMENTACION.txt](DOCUMENTACION.txt).
 
 ## 🧪 Development
 
@@ -227,7 +287,7 @@ pytest
 
 ## ⚖️ Legal
 
-Networkografo is for education and for networks you own or have **written authorization** to test. Scanning networks without permission may be illegal; responsibility lies entirely with the user.
+Networkgrafo is for education and for networks you own or have **written authorization** to test. Scanning networks without permission may be illegal; responsibility lies entirely with the user.
 
 ## 📜 License
 

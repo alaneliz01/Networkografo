@@ -10,3 +10,14 @@ dist/
 # Scan results and your real scope stay local
 nwg-output/
 scope.toml
+
+# GUI mascot: put your GIF at assets/mascot.gif. It is not uploaded so a
+# third-party image does not end up in the public repo (remove this line if the GIF is yours).
+assets/mascot.gif
+# Old third-party penguin art (Tux is now original pixel art in networkgrafo/ui/tux_sprite.py)
+# and loose images in the project root: kept out of the public repo.
+assets/tux/
+/*.gif
+/*.webp
+/*.jpg
+/*.png

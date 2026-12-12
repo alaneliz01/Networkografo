@@ -1,4 +1,4 @@
-from networkografo.redact import Redactor
+from networkgrafo.analysis.redact import Redactor
 
 SCAN = {
     "command": "nmap -sV 192.168.56.0/24",

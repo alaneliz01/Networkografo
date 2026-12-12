@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>example lab</title>
+<style>
+  body { margin: 0; background: #050a07; color: #b9f6ca; font-family: Consolas, "Fira Code", monospace; }
+  header { padding: 18px 28px; border-bottom: 1px solid #0f3d24; }
+  h1 { margin: 0; font-size: 22px; color: #00ff9c; letter-spacing: 4px; }
+  .sub { color: #4caf7a; font-size: 13px; margin-top: 4px; }
+  .legend { display: flex; gap: 16px; font-size: 13px; margin-top: 10px; flex-wrap: wrap; }
+  .wrap { overflow: auto; padding: 10px; }
+  svg { background: radial-gradient(circle at 50% 0%, #0b1f14 0%, #050a07 70%); border: 1px solid #0f3d24; border-radius: 8px; }
+  line { stroke: #1de9b6; stroke-opacity: .35; stroke-width: 1.5; }
+  circle { fill: #07130d; stroke-width: 2; }
+  .node:hover circle { fill: #0e2a1c; stroke-width: 3; }
+  .icon { font-size: 18px; text-anchor: middle; }
+  .label { font-size: 13px; text-anchor: middle; font-weight: bold; }
+  .detail { font-size: 11px; text-anchor: middle; fill: #6b8f7b; }
+  footer { padding: 10px 28px; color: #3e6b52; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>N W G // example lab</h1>
+  <div class="sub">Logical view from this machine. Hover a node for details.</div>
+  <div class="legend"><span style="color:#ff5252">🧱 Firewall</span><span style="color:#ffd54a">📡 Router</span><span style="color:#ffab40">🔀 Switch / network device</span><span style="color:#ffab40">📶 Wireless access point</span><span style="color:#e040fb">🏛️ Domain controller</span><span style="color:#40c4ff">🗄️ Server</span><span style="color:#40c4ff">💾 Storage / NAS</span><span style="color:#b0bec5">🖨️ Printer</span><span style="color:#b0bec5">📷 Camera</span><span style="color:#b0bec5">☎️ VoIP phone</span><span style="color:#69f0ae">💻 Workstation</span><span style="color:#78909c">❔ Unknown device</span></div>
+</header>
+<div class="wrap">
+<svg width="1378" height="850" viewBox="0 0 1378 850" xmlns="http://www.w3.org/2000/svg">
+<line x1="680" y1="90" x2="680" y2="220" />
+<line x1="680" y1="220" x2="340" y2="350" />
+<line x1="680" y1="220" x2="680" y2="350" />
+<line x1="680" y1="350" x2="151" y2="480" />
+<line x1="680" y1="350" x2="302" y2="480" />
+<line x1="680" y1="350" x2="453" y2="480" />
+<line x1="680" y1="350" x2="604" y2="480" />
+<line x1="680" y1="350" x2="755" y2="480" />
+<line x1="680" y1="350" x2="906" y2="480" />
+<line x1="680" y1="350" x2="1057" y2="480" />
+<line x1="680" y1="220" x2="1020" y2="350" />
+<line x1="1020" y1="350" x2="1208" y2="480" />
+<line x1="1208" y1="480" x2="680" y2="610" />
+<line x1="680" y1="610" x2="453" y2="740" />
+<line x1="680" y1="610" x2="906" y2="740" />
+<g class="node"><title>This machine 192.168.56.10</title><circle cx="680" cy="90" r="22" stroke="#00ff9c" /><text x="680" y="96" class="icon">🖥️</text><text x="680" y="132" fill="#00ff9c" class="label">This machine</text><text x="680" y="148" class="detail">192.168.56.10</text></g>
+<g class="node"><title>Gateway 192.168.56.1 · Firewall · Fortinet</title><circle cx="680" cy="220" r="22" stroke="#ffd54a" /><text x="680" y="226" class="icon">🚪</text><text x="680" y="262" fill="#ffd54a" class="label">Gateway</text><text x="680" y="278" class="detail">192.168.56.1 · Firewall · Fortinet</text></g>
+<g class="node"><title>Internet 203.0.113.25 · NAT: nat</title><circle cx="340" cy="350" r="22" stroke="#00e5ff" /><text x="340" y="356" class="icon">🌐</text><text x="340" y="392" fill="#00e5ff" class="label">Internet</text><text x="340" y="408" class="detail">203.0.113.25 · NAT: nat</text></g>
+<g class="node"><title>192.168.56.0/24 your segment (probable VLAN) · 1 firewall · 1 switch / network device · 1 domain controller · 1 server · 1 printer · 2 workstation · 1 unknown device</title><circle cx="680" cy="350" r="22" stroke="#00b8d4" /><text x="680" y="356" class="icon">🖧</text><text x="680" y="392" fill="#00b8d4" class="label">192.168.56.0/24</text><text x="680" y="408" class="detail">your segment (probable VLAN) · 1 firewal</text></g>
+<g class="node"><title>Hop 2 10.0.0.1</title><circle cx="1020" cy="350" r="22" stroke="#4dd0e1" /><text x="1020" y="356" class="icon">🔀</text><text x="1020" y="392" fill="#4dd0e1" class="label">Hop 2</text><text x="1020" y="408" class="detail">10.0.0.1</text></g>
+<g class="node"><title>192.168.56.2 Switch / network device · Cisco Systems</title><circle cx="151" cy="480" r="22" stroke="#ffab40" /><text x="151" y="486" class="icon">🔀</text><text x="151" y="522" fill="#ffab40" class="label">192.168.56.2</text><text x="151" y="538" class="detail">Switch / network device · Cisco Systems</text></g>
+<g class="node"><title>192.168.56.5 Domain controller (file sharing) · dc01.lab.local · Microsoft Windows Server 2019</title><circle cx="302" cy="480" r="22" stroke="#e040fb" /><text x="302" y="486" class="icon">🏛️</text><text x="302" y="522" fill="#e040fb" class="label">192.168.56.5</text><text x="302" y="538" class="detail">Domain controller (file sharing) · dc01.</text></g>
+<g class="node"><title>192.168.56.20 Server (web, database, ssh) · web01 · Linux 5.x</title><circle cx="453" cy="480" r="22" stroke="#40c4ff" /><text x="453" y="486" class="icon">🗄️</text><text x="453" y="522" fill="#40c4ff" class="label">192.168.56.20</text><text x="453" y="538" class="detail">Server (web, database, ssh) · web01 · Li</text></g>
+<g class="node"><title>192.168.56.30 Printer · Brother</title><circle cx="604" cy="480" r="22" stroke="#b0bec5" /><text x="604" y="486" class="icon">🖨️</text><text x="604" y="522" fill="#b0bec5" class="label">192.168.56.30</text><text x="604" y="538" class="detail">Printer · Brother</text></g>
+<g class="node"><title>192.168.56.101 Workstation · Dell · Microsoft Windows 11</title><circle cx="755" cy="480" r="22" stroke="#69f0ae" /><text x="755" y="486" class="icon">💻</text><text x="755" y="522" fill="#69f0ae" class="label">192.168.56.101</text><text x="755" y="538" class="detail">Workstation · Dell · Microsoft Windows 1</text></g>
+<g class="node"><title>192.168.56.102 Workstation · Lenovo · Microsoft Windows 10</title><circle cx="906" cy="480" r="22" stroke="#69f0ae" /><text x="906" y="486" class="icon">💻</text><text x="906" y="522" fill="#69f0ae" class="label">192.168.56.102</text><text x="906" y="538" class="detail">Workstation · Lenovo · Microsoft Windows</text></g>
+<g class="node"><title>192.168.56.10 this machine · Unknown device</title><circle cx="1057" cy="480" r="22" stroke="#78909c" /><text x="1057" y="486" class="icon">❔</text><text x="1057" y="522" fill="#78909c" class="label">192.168.56.10</text><text x="1057" y="538" class="detail">this machine · Unknown device</text></g>
+<g class="node"><title>Hop 3 no answer</title><circle cx="1208" cy="480" r="22" stroke="#5f6b66" /><text x="1208" y="486" class="icon">❔</text><text x="1208" y="522" fill="#5f6b66" class="label">Hop 3</text><text x="1208" y="538" class="detail">no answer</text></g>
+<g class="node"><title>10.10.20.0/24 segment (probable VLAN) · 1 storage / nas · 1 camera</title><circle cx="680" cy="610" r="22" stroke="#00b8d4" /><text x="680" y="616" class="icon">🖧</text><text x="680" y="652" fill="#00b8d4" class="label">10.10.20.0/24</text><text x="680" y="668" class="detail">segment (probable VLAN) · 1 storage / na</text></g>
+<g class="node"><title>10.10.20.8 Storage / NAS (file sharing) · Synology</title><circle cx="453" cy="740" r="22" stroke="#40c4ff" /><text x="453" y="746" class="icon">💾</text><text x="453" y="782" fill="#40c4ff" class="label">10.10.20.8</text><text x="453" y="798" class="detail">Storage / NAS (file sharing) · Synology</text></g>
+<g class="node"><title>10.10.20.5 Camera · Hikvision</title><circle cx="906" cy="740" r="22" stroke="#b0bec5" /><text x="906" y="746" class="icon">📷</text><text x="906" y="782" fill="#b0bec5" class="label">10.10.20.5</text><text x="906" y="798" class="detail">Camera · Hikvision</text></g>
+</svg>
+</div>
+<footer>Generated by Networkgrafo · authorized targets only</footer>
+</body>
+</html>
